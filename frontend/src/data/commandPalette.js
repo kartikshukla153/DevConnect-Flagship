@@ -9,7 +9,6 @@ import {
   Sparkles,
   PlusCircle,
   FolderPlus,
-  Settings,
   LogOut,
 } from "lucide-react";
 
@@ -118,9 +117,7 @@ const commands = [
     icon: PlusCircle,
     keywords: ["feed", "publish"],
     shortcut: "⌘ ⇧ P",
-    action: () => {
-      console.log("Create Post");
-    },
+    action: ({ navigate }) => navigate("/feed"),
   },
 
   // =========================
@@ -143,19 +140,6 @@ const commands = [
   // =========================
 
   {
-    id: "settings",
-    group: "Account",
-    title: "Settings",
-    description: "Application settings",
-    icon: Settings,
-    keywords: ["preferences"],
-    shortcut: "⌘ ,",
-    action: () => {
-      console.log("Settings");
-    },
-  },
-
-  {
     id: "logout",
     group: "Account",
     title: "Logout",
@@ -163,9 +147,9 @@ const commands = [
     icon: LogOut,
     keywords: ["exit", "signout"],
     shortcut: "",
-    action: () => {
-      localStorage.removeItem("token");
-      window.location.href = "/login";
+    action: ({ navigate, logout }) => {
+      logout();
+      navigate("/login");
     },
   },
 ];

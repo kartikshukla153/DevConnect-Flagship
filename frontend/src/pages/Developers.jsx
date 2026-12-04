@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../config/api.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { useSearchParams } from "react-router-dom";
@@ -15,9 +16,7 @@ import DeveloperCard from "../components/developers/DeveloperCard";
 import SearchBar from "../components/developers/SearchBar";
 import useOnlineUsers from "../hooks/useOnlineUsers";
 
-const API = (
-  import.meta.env.VITE_API_URL || "http://localhost:5000/api"
-).replace(/\/$/, "");
+const API = API_BASE_URL;
 
 const PAGE_SIZE = 12;
 

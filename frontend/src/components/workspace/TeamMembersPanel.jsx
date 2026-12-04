@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../../config/api.js";
 import { useEffect, useState } from "react";
 import axios from "axios";
 import { Users, UserPlus } from "lucide-react";
@@ -5,18 +6,15 @@ import { Users, UserPlus } from "lucide-react";
 import InviteMemberModal from "./InviteMemberModal";
 import MemberCard from "./MemberCard";
 import { getProjectSocket } from "../../socket/projectSocket";
+import useAuth from "../../hooks/useAuth";
 
-const API = "http://localhost:5000/api";
+const API = API_BASE_URL;
 
 function TeamMembersPanel({
   project,
   reloadWorkspace,
 }) {
-  const token = localStorage.getItem("token");
-
-  const currentUser = JSON.parse(
-    localStorage.getItem("user")
-  );
+  const { token, user: currentUser } = useAuth();
 
   const [openInvite, setOpenInvite] =
     useState(false);

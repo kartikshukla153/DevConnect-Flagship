@@ -4,6 +4,10 @@ import Task from "../models/Task.js";
 import Project from "../models/project.js";
 import Activity from "../models/Activity.js";
 import Notification from "../models/Notification.js";
+import {
+  isAllowedTaskPriority,
+  TASK_USER_PUBLIC_FIELDS,
+} from "../utils/taskSecurity.js";
 
 import {
   emitTaskCreated,
@@ -28,12 +32,6 @@ Security principles:
 8. Existing product permissions are preserved.
 ===========================================================
 */
-
-const ALLOWED_PRIORITIES = [
-  "low",
-  "medium",
-  "high",
-];
 
 const ALLOWED_STATUSES = [
   "todo",
@@ -128,8 +126,8 @@ const getTaskAndProject = async (taskId) => {
 
 const populateTask = async (taskId) => {
   return Task.findById(taskId)
-    .populate("assignedTo", "name email")
-    .populate("createdBy", "name email");
+    .populate("assignedTo", TASK_USER_PUBLIC_FIELDS)
+    .populate("createdBy", TASK_USER_PUBLIC_FIELDS);
 };
 
 const emitActivity = async ({
@@ -138,14 +136,19 @@ const emitActivity = async ({
   type,
   message,
 }) => {
-  const activity = await Activity.create({
-    project: projectId,
-    user: userId,
-    type,
-    message,
-  });
-
-  return activity;
+  try {
+    return await Activity.create({
+      project: projectId,
+      user: userId,
+      type,
+      message,
+    });
+  } catch (error) {
+    // Activity is secondary audit metadata. A failure here must not
+    // turn an already-persisted task mutation into a failed API response.
+    console.error("TASK ACTIVITY CREATION FAILED:", error);
+    return null;
+  }
 };
 
 /**
@@ -208,7 +211,7 @@ export const createTask = async (req, res) => {
     if (
       priority !== undefined &&
       priority !== null &&
-      !ALLOWED_PRIORITIES.includes(priority)
+      !isAllowedTaskPriority(priority)
     ) {
       return res.status(400).json({
         success: false,
@@ -391,8 +394,8 @@ export const getProjectTasks = async (
     const tasks = await Task.find({
       project: projectId,
     })
-      .populate("assignedTo", "name email")
-      .populate("createdBy", "name email")
+      .populate("assignedTo", TASK_USER_PUBLIC_FIELDS)
+      .populate("createdBy", TASK_USER_PUBLIC_FIELDS)
       .sort({
         createdAt: -1,
       });
@@ -648,7 +651,7 @@ export const updateTask = async (
 
     if (priority !== undefined) {
       if (
-        !ALLOWED_PRIORITIES.includes(priority)
+        !isAllowedTaskPriority(priority)
       ) {
         return res.status(400).json({
           success: false,
@@ -992,11 +995,11 @@ export const getSingleTask = async (
       await Task.findById(taskId)
         .populate(
           "assignedTo",
-          "name email"
+          TASK_USER_PUBLIC_FIELDS
         )
         .populate(
           "createdBy",
-          "name email"
+          TASK_USER_PUBLIC_FIELDS
         );
 
     if (!task) {

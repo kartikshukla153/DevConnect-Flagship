@@ -1,10 +1,15 @@
 import axios from "axios";
-import Project from "../models/Project.js";
+import Project from "../models/project.js";
+import { isValidGitHubRepositoryParts, parseGitHubRepositoryUrl } from "../utils/githubRepository.js";
 
 const github = axios.create({
   baseURL: "https://api.github.com",
+  timeout: 10000,
   headers: {
     Accept: "application/vnd.github+json",
+    ...(process.env.GITHUB_TOKEN
+      ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }
+      : {}),
   },
 });
 
@@ -15,19 +20,14 @@ async function getProjectRepository(projectId) {
     throw new Error("Project not found");
   }
 
-  if (
-    !project.githubRepository ||
-    !project.githubRepository.owner ||
-    !project.githubRepository.repo
-  ) {
+  const owner = project.githubRepository?.owner;
+  const repo = project.githubRepository?.repo?.replace(/\.git$/i, "");
+
+  if (!isValidGitHubRepositoryParts(owner, repo)) {
     throw new Error("Repository not connected");
   }
 
-  return {
-    project,
-    owner: project.githubRepository.owner,
-    repo: project.githubRepository.repo,
-  };
+  return { project, owner, repo };
 }
 
 /*
@@ -47,21 +47,17 @@ export const connectRepository = async (req, res) => {
       });
     }
 
-    const match = url.match(
-      /^https?:\/\/github\.com\/([^/]+)\/([^/]+?)(?:\.git)?\/?$/
-    );
-
-    if (!match) {
+    const parsedRepository = parseGitHubRepositoryUrl(url);
+    if (!parsedRepository) {
       return res.status(400).json({
-        message: "Invalid GitHub repository URL",
+        success: false,
+        message: "Enter a valid HTTPS GitHub repository URL.",
       });
     }
 
-    const owner = match[1];
-    const repo = match[2];
-
+    const { owner, repo } = parsedRepository;
     const response = await github.get(
-      `/repos/${owner}/${repo}`
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`
     );
 
     const project = await Project.findById(projectId);
@@ -73,7 +69,7 @@ export const connectRepository = async (req, res) => {
     }
 
     project.githubRepository = {
-      url,
+      url: parsedRepository.url,
       owner,
       repo,
       branch: response.data.default_branch,
@@ -87,7 +83,7 @@ export const connectRepository = async (req, res) => {
       repository: project.githubRepository,
     });
   } catch (err) {
-    console.log(err.response?.data || err.message);
+    console.error("GITHUB REPOSITORY REQUEST FAILED:", { status: err.response?.status, code: err.code });
 
     return res.status(500).json({
       message: "Unable to connect repository",
@@ -107,7 +103,7 @@ export const getRepository = async (req, res) => {
       await getProjectRepository(req.params.projectId);
 
     const response = await github.get(
-      `/repos/${owner}/${repo}`
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`
     );
 
     const repository = response.data;
@@ -143,10 +139,11 @@ export const getRepository = async (req, res) => {
       },
     });
   } catch (err) {
-    console.log(err.response?.data || err.message);
+    console.error("GITHUB REPOSITORY REQUEST FAILED:", { status: err.response?.status, code: err.code });
 
-    return res.status(500).json({
-      message: err.message,
+    return res.status(502).json({
+      success: false,
+      message: "Unable to fetch repository details from GitHub right now.",
     });
   }
 };
@@ -163,7 +160,7 @@ export const getRepositoryCommits = async (req, res) => {
       await getProjectRepository(req.params.projectId);
 
     const response = await github.get(
-      `/repos/${owner}/${repo}/commits?per_page=10`
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits?per_page=10`
     );
 
     const commits = response.data.map((commit) => ({
@@ -190,7 +187,7 @@ export const getRepositoryCommits = async (req, res) => {
       commits,
     });
   } catch (err) {
-    console.log(err.response?.data || err.message);
+    console.error("GITHUB REPOSITORY REQUEST FAILED:", { status: err.response?.status, code: err.code });
 
     return res.status(500).json({
       message: "Unable to fetch commits.",
@@ -209,7 +206,7 @@ export const getRepositoryContributors = async (req, res) => {
       await getProjectRepository(req.params.projectId);
 
     const response = await github.get(
-      `/repos/${owner}/${repo}/contributors?per_page=30`
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contributors?per_page=30`
     );
 
     const contributors = response.data.map((user) => ({
@@ -226,7 +223,7 @@ export const getRepositoryContributors = async (req, res) => {
       contributors,
     });
   } catch (err) {
-    console.log(err.response?.data || err.message);
+    console.error("GITHUB REPOSITORY REQUEST FAILED:", { status: err.response?.status, code: err.code });
 
     return res.status(500).json({
       message: "Unable to fetch contributors",
@@ -245,7 +242,7 @@ export const getRepositoryLanguages = async (req, res) => {
       await getProjectRepository(req.params.projectId);
 
     const response = await github.get(
-      `/repos/${owner}/${repo}/languages`
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/languages`
     );
 
     const languages = response.data;
@@ -270,7 +267,7 @@ export const getRepositoryLanguages = async (req, res) => {
       languages: result,
     });
   } catch (err) {
-    console.log(err.response?.data || err.message);
+    console.error("GITHUB REPOSITORY REQUEST FAILED:", { status: err.response?.status, code: err.code });
 
     res.status(500).json({
       message: "Unable to fetch repository languages",
@@ -295,10 +292,10 @@ export const getRepositoryAnalytics = async (req, res) => {
       commits,
       languages,
     ] = await Promise.all([
-      github.get(`/repos/${owner}/${repo}`),
-      github.get(`/repos/${owner}/${repo}/contributors?per_page=100`),
-      github.get(`/repos/${owner}/${repo}/commits?per_page=100`),
-      github.get(`/repos/${owner}/${repo}/languages`),
+      github.get(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`),
+      github.get(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contributors?per_page=100`),
+      github.get(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits?per_page=100`),
+      github.get(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/languages`),
     ]);
 
     const repoData = repository.data;
@@ -347,7 +344,7 @@ export const getRepositoryAnalytics = async (req, res) => {
       },
     });
   } catch (err) {
-    console.log(err.response?.data || err.message);
+    console.error("GITHUB REPOSITORY REQUEST FAILED:", { status: err.response?.status, code: err.code });
 
     res.status(500).json({
       message: "Unable to fetch analytics",

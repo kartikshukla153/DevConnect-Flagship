@@ -34,6 +34,23 @@ const invitationSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
+    // The unique partial index is created explicitly after the startup
+    // duplicate-data check in config/db.js.
+    autoIndex: false,
+  }
+);
+
+// Supports receiver inboxes.
+invitationSchema.index({ receiver: 1, status: 1, createdAt: -1 });
+
+// At most one pending invitation may exist for a project/recipient pair.
+// Historical accepted/rejected invitations remain available.
+invitationSchema.index(
+  { project: 1, receiver: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { status: "pending" },
+    name: "uniq_pending_invitation_per_project_recipient",
   }
 );
 

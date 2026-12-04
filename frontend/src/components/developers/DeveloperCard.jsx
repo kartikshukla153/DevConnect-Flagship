@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../../config/api.js";
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
@@ -7,15 +8,12 @@ import {
   Sparkles,
   Globe,
   Loader2,
-  UserRound,
   CheckCircle2,
 } from "lucide-react";
 import StatusButton from "./StatusButton";
 import OnlineIndicator from "../OnlineIndicator";
 
-const API = (
-  import.meta.env.VITE_API_URL || "http://localhost:5000/api"
-).replace(/\/$/, "");
+const API = API_BASE_URL;
 
 function DeveloperCard({ profile, onlineUsers = [] }) {
   const [status, setStatus] = useState("none");

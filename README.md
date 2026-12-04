@@ -38,6 +38,7 @@
 - [Project Structure](#-project-structure)
 - [Getting Started](#-getting-started)
 - [Environment Variables](#-environment-variables)
+- [Deployment](#-deployment)
 - [API Overview](#-api-overview)
 - [Socket Events](#-socket-events)
 - [Development Status](#-development-status)
@@ -138,6 +139,21 @@ The objective is not to replace those platforms, but to demonstrate how modern f
 
 ---
 
+## 🤖 AI Engineering Assistant
+
+- AI-generated project roadmaps and starter workspaces
+- Project-aware AI chat
+- Code generation and code review
+- Bug analysis and suggested fixes
+- Project documentation generation
+- Conversation summaries
+
+AI features require a configured OpenRouter provider key and are protected by shared per-user
+minute and daily request quotas stored in MongoDB. These request quotas are not a guaranteed
+provider-dollar spending cap; configure provider-side billing limits as well.
+
+---
+
 ## 🔔 Notifications
 
 - Notification Center
@@ -202,7 +218,7 @@ The objective is not to replace those platforms, but to demonstrate how modern f
 
         ▼
 
- Future AI Layer
+ AI Services (OpenRouter-backed)
 
 ```
 
@@ -264,7 +280,11 @@ DevConnect-Flagship
 
 # ⚙️ Getting Started
 
-## 1. Clone the Repository
+## 1. Install a supported Node.js version
+
+Use Node.js `20.19+` or `22.12+` for the Vite 8 toolchain.
+
+## 2. Clone the Repository
 
 ```bash
 git clone https://github.com/YOUR_USERNAME/DevConnect-Flagship.git
@@ -272,7 +292,7 @@ git clone https://github.com/YOUR_USERNAME/DevConnect-Flagship.git
 
 ---
 
-## 2. Navigate into the Project
+## 3. Navigate into the Project
 
 ```bash
 cd DevConnect-Flagship
@@ -280,7 +300,7 @@ cd DevConnect-Flagship
 
 ---
 
-## 3. Install Backend Dependencies
+## 4. Install Backend Dependencies
 
 ```bash
 cd backend
@@ -289,7 +309,7 @@ npm install
 
 ---
 
-## 4. Install Frontend Dependencies
+## 5. Install Frontend Dependencies
 
 ```bash
 cd ../frontend
@@ -298,21 +318,15 @@ npm install
 
 ---
 
-## 5. Configure Environment Variables
+## 6. Configure Environment Variables
 
-Create a `.env` file inside the backend directory.
+Copy `backend/.env.example` to `backend/.env` and fill in the required values.
+For local development, use a MongoDB connection string and a random JWT secret
+of at least 32 characters. Configure `CORS_ORIGINS` for the frontend origin.
 
-Example:
-
-```env
-PORT=5000
-
-MONGO_URI=your_mongodb_connection_string
-
-JWT_SECRET=your_jwt_secret
-
-CLIENT_URL=http://localhost:5173
-```
+Copy `frontend/.env.example` to `frontend/.env.local` only when you need to
+override the default same-origin API configuration. Never put backend secrets
+in frontend environment files; `VITE_*` values are exposed to browser code.
 
 ---
 
@@ -324,6 +338,8 @@ CLIENT_URL=http://localhost:5173
 cd backend
 npm run dev
 ```
+
+Run backend tests with `npm test` from the `backend` directory.
 
 ---
 
@@ -355,6 +371,16 @@ Authorization: Bearer <JWT_TOKEN>
 ```
 
 Protected APIs automatically validate the token before allowing access.
+
+---
+
+# 🚀 Deployment
+
+DevConnect includes a Render Blueprint for the Node.js + Socket.IO API and Vercel SPA routing for the React frontend. The production deployment runbook covers Atlas, Cloudinary, OpenRouter, environment variables, health checks, smoke tests, and rollback:
+
+- [`DEPLOYMENT.md`](./DEPLOYMENT.md)
+
+The initial backend topology is intentionally one instance. General rate limiting and online presence are process-local; horizontal scaling requires shared rate limiting and a Socket.IO adapter/presence layer.
 
 ---
 
@@ -543,6 +569,8 @@ DevConnect is being built incrementally with each phase focusing on production-q
 
 ## 🚧 In Progress
 
+- Production deployment verification
+- Automated browser and end-to-end coverage
 - UI/UX Refinements
 - Chat Experience Improvements
 - Responsive Design Enhancements
@@ -558,12 +586,7 @@ The following capabilities are planned as the project evolves:
 
 ### AI Features
 
-- AI Developer Assistant
-- Smart Developer Matching
-- AI Project Recommendations
-- Resume Intelligence
-- AI Profile Suggestions
-- AI-powered Search
+Implemented AI workflows include project roadmap generation, project workspace chat, code generation, code review, bug analysis, chat summaries, and project documentation. Smart developer matching, resume intelligence, profile suggestions, and AI-powered search remain planned.
 
 ---
 
@@ -630,7 +653,7 @@ The project emphasizes:
 | Projects | ✅ |
 | Notifications | ✅ |
 | Real-Time Chat | ✅ |
-| AI Features | 🚧 |
+| AI Features | Partial / active |
 | Deployment | 🚧 |
 | Testing | 🚧 |
 
@@ -645,6 +668,31 @@ DevConnect is intentionally designed as a long-term engineering project that bri
 The goal is to continuously evolve the platform while applying production-oriented engineering practices throughout its development.
 
 ---
+
+# 🚀 Production Operations
+
+## Health checks
+
+- `GET /health/live` reports whether the Node.js process is running.
+- `GET /health/ready` returns HTTP 200 only while MongoDB is connected; otherwise it returns HTTP 503.
+
+## Required production configuration
+
+Set the backend environment variables from `backend/.env.example`. In production:
+
+- Use a unique, randomly generated `JWT_SECRET` of at least 32 characters.
+- Set `CORS_ORIGINS` to the exact HTTPS frontend origin(s), comma-separated.
+- Set `MONGO_URI` to the production MongoDB deployment.
+- Configure Cloudinary credentials together; partial Cloudinary configuration is rejected.
+- Set `TRUST_PROXY` only when running behind a trusted reverse proxy. Use the actual proxy hop count for the hosting platform.
+- Configure provider keys only for integrations you intend to enable.
+- Never commit `.env`, `.env.*`, database credentials, JWT secrets, or provider keys.
+
+## Capacity and scaling boundary
+
+The AI usage limiter stores per-user minute and daily counters in MongoDB, so those quotas are shared across backend instances. General/authentication rate limits and Socket.IO online-presence state still use process-local memory. Until a shared rate-limit store and a Socket.IO adapter/shared presence service are configured and tested, deploy **one backend instance**. Do not claim horizontal-scaling support.
+
+Before public launch, run backend tests, frontend lint and production build, then exercise registration, login, profile privacy, project membership, task permissions, direct messaging, uploads, AI workflows, socket reconnects, and logout in a real browser against the production-like environment. Verify backups, monitoring, provider quotas, and a rollback procedure separately.
 
 # 🤝 Contributions
 

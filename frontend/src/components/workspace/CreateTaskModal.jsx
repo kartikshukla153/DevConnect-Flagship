@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../../config/api.js";
 import { useState } from "react";
 import axios from "axios";
 
@@ -11,7 +12,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 
-const API = `${(import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/$/, "")}/tasks`;
+const API = `${API_BASE_URL}/tasks`;
 
 function CreateTaskModal({
   open,

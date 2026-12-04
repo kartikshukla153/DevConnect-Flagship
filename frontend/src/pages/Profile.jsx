@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../config/api.js";
 import {
   useCallback,
   useEffect,
@@ -31,9 +32,7 @@ import ContributionHeatmap from "../components/dashboard/ContributionHeatmap";
    API
 ========================================================= */
 
-const API =
-  import.meta.env.VITE_API_URL?.trim() ||
-  "http://localhost:5000/api";
+const API = API_BASE_URL;
 
 /* =========================================================
    AUTH

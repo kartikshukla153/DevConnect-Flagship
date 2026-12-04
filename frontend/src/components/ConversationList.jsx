@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../config/api.js";
 import {
   useCallback,
   useEffect,
@@ -17,7 +18,7 @@ import OnlineIndicator from "./OnlineIndicator";
 import useOnlineUsers from "../hooks/useOnlineUsers";
 import { getSocket } from "../socket/socket";
 
-const API = "http://localhost:5000/api";
+const API = API_BASE_URL;
 
 function getUserId(user) {
   return user?.id || user?._id || null;
@@ -418,8 +419,8 @@ function ConversationList({
           otherUser.name
             ?.toLowerCase() || "";
 
-        const email =
-          otherUser.email
+        const username =
+          otherUser.username
             ?.toLowerCase() || "";
 
         const preview =
@@ -428,7 +429,7 @@ function ConversationList({
 
         return (
           name.includes(query) ||
-          email.includes(query) ||
+          username.includes(query) ||
           preview.includes(query)
         );
       }
@@ -450,8 +451,7 @@ function ConversationList({
     );
 
   const getPreview = (
-    conversation,
-    otherUser
+    conversation
   ) => {
     const preview =
       conversation.lastMessageText?.trim();
@@ -692,8 +692,7 @@ function ConversationList({
 
                 const preview =
                   getPreview(
-                    conversation,
-                    otherUser
+                    conversation
                   );
 
                 return (

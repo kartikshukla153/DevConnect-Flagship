@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../../config/api.js";
 import { useEffect, useState } from "react";
 import axios from "axios";
 import {
@@ -7,7 +8,7 @@ import {
   X,
 } from "lucide-react";
 
-const API = (import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/$/, "");
+const API = API_BASE_URL;
 
 function ProjectMembersCard({
   project,
@@ -18,9 +19,9 @@ function ProjectMembersCard({
    const currentUser = JSON.parse(
     localStorage.getItem("user")
   );
-  
 
-  
+
+
   const [members, setMembers] = useState([]);
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -145,9 +146,6 @@ const myRole =
                     {member.user.name}
                   </h3>
 
-                  <p className="text-sm text-gray-500">
-                    {member.user.email}
-                  </p>
 
                 </div>
 
@@ -160,7 +158,7 @@ const myRole =
             ))}
 
           </div>
-  
+
 
           {canManage && (
             <>
@@ -201,9 +199,6 @@ const myRole =
                             {user.name}
                           </h4>
 
-                          <p className="text-sm text-gray-500">
-                            {user.email}
-                          </p>
 
                         </div>
 

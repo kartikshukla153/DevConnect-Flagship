@@ -1,8 +1,5 @@
 import Notification from "../models/Notification.js";
-import {
-  getIO,
-  getReceiverSocketId,
-} from "../socket/socket.js";
+import { getIO } from "../socket/socket.js";
 
 const createNotification = async ({
   recipient,
@@ -22,22 +19,28 @@ const createNotification = async ({
       relatedProject,
     });
 
-    const receiverSocketId = getReceiverSocketId(
-      recipient.toString()
-    );
+    const populatedNotification = await Notification.findById(notification._id)
+      .populate("sender", "name profilePicture")
+      .lean();
 
-    if (receiverSocketId) {
+    try {
       getIO()
-        .to(receiverSocketId)
-        .emit("newNotification", notification);
+        .to(`user:${recipient.toString()}`)
+        .emit("newNotification", populatedNotification);
+    } catch (socketError) {
+      console.error("NOTIFICATION SOCKET DELIVERY FAILED:", {
+        name: socketError?.name,
+        code: socketError?.code,
+      });
     }
 
-    return notification;
+    return populatedNotification;
   } catch (error) {
-    console.log(
-      "Notification Creation Error:",
-      error.message
-    );
+    console.error("NOTIFICATION PERSISTENCE FAILED:", {
+      name: error?.name,
+      code: error?.code,
+    });
+    return null;
   }
 };
 

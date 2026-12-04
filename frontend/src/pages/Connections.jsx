@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../config/api.js";
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
@@ -20,9 +21,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 
-const API =
-  import.meta.env.VITE_API_URL?.replace(/\/$/, "") ||
-  "http://localhost:5000/api";
+const API = API_BASE_URL;
 
 const FILTERS = [
   { value: "all", label: "All" },
@@ -152,7 +151,6 @@ function ConnectionCard({ connection, onRemove, removingId }) {
   const isRemoving = removingId === connection?._id;
 
   const name = connection?.name || "Unknown Developer";
-  const email = connection?.email || "";
   const bio =
     connection?.bio?.trim() ||
     "Developer on the DevConnect network.";
@@ -233,11 +231,6 @@ function ConnectionCard({ connection, onRemove, removingId }) {
                 {name}
               </Link>
 
-              {email && (
-                <p className="mt-1 truncate text-xs text-slate-500">
-                  {email}
-                </p>
-              )}
             </div>
           </div>
 
@@ -405,7 +398,6 @@ function Connections() {
 
     return connections.filter((connection) => {
       const name = connection?.name?.toLowerCase() || "";
-      const email = connection?.email?.toLowerCase() || "";
       const bio = connection?.bio?.toLowerCase() || "";
       const location = connection?.location?.toLowerCase() || "";
 
@@ -416,7 +408,6 @@ function Connections() {
       const matchesSearch =
         !query ||
         name.includes(query) ||
-        email.includes(query) ||
         bio.includes(query) ||
         location.includes(query) ||
         skills.includes(query);

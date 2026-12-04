@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../config/api.js";
 import { useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
@@ -29,7 +30,7 @@ function AddExperience() {
       const token = localStorage.getItem("token");
 
       const res = await axios.post(
-        "http://localhost:5000/api/profile/experience",
+        `${API_BASE_URL}/profile/experience`,
         formData,
         {
           headers: {

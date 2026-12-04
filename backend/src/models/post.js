@@ -76,4 +76,8 @@ const postSchema = new mongoose.Schema(
   }
 );
 
+// Supports text search and chronological feed pages.
+postSchema.index({ content: "text" });
+postSchema.index({ createdAt: -1, _id: -1 });
+
 export default mongoose.model("Post", postSchema);

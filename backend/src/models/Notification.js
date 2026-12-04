@@ -69,6 +69,10 @@ const notificationSchema = new mongoose.Schema(
   }
 );
 
+// Supports recipient inbox ordering and unread counts.
+notificationSchema.index({ recipient: 1, createdAt: -1, _id: -1 });
+notificationSchema.index({ recipient: 1, read: 1 });
+
 const Notification = mongoose.model(
   "Notification",
   notificationSchema

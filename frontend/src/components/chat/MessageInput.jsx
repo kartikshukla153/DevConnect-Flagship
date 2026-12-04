@@ -4,7 +4,6 @@ import {
   SendHorizontal,
   X,
 } from "lucide-react";
-import VoiceRecorder from "./VoiceRecorder";
 
 function MessageInput({
   text,
@@ -16,6 +15,7 @@ function MessageInput({
   setReplyingTo,
   selectedFile,
   setSelectedFile,
+  setActionError,
 }) {
   const typingTimeout = useRef(null);
   const fileInputRef = useRef(null);
@@ -33,9 +33,30 @@ function MessageInput({
   };
 
   const handleFileChange = (e) => {
-    if (!e.target.files.length) return;
+    const file = e.target.files?.[0];
+    if (!file) return;
 
-    setSelectedFile(e.target.files[0]);
+    const supportedTypes = new Set([
+      "image/jpeg",
+      "image/png",
+      "image/gif",
+      "image/webp",
+    ]);
+
+    if (!supportedTypes.has(file.type)) {
+      setActionError?.("Choose a JPG, PNG, GIF or WebP image.");
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setActionError?.("Images must be 5 MB or smaller.");
+      e.target.value = "";
+      return;
+    }
+
+    setActionError?.("");
+    setSelectedFile(file);
   };
 
   return (
@@ -112,6 +133,7 @@ function MessageInput({
             ref={fileInputRef}
             hidden
             type="file"
+            accept="image/jpeg,image/png,image/gif,image/webp"
             onChange={handleFileChange}
           />
 
@@ -120,10 +142,6 @@ function MessageInput({
             onChange={handleChange}
             placeholder="Message developer..."
             className="flex-1 bg-transparent outline-none text-white placeholder:text-gray-500"
-          />
-
-          <VoiceRecorder
-            setSelectedFile={setSelectedFile}
           />
 
           <button

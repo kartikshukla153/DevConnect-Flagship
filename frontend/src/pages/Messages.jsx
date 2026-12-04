@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../config/api.js";
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import axios from "axios";
@@ -6,8 +7,7 @@ import ConversationList from "../components/ConversationList";
 import ChatWindow from "../components/ChatWindow";
 import SuggestedDevelopers from "../components/chat/SuggestedDevelopers";
 
-const API =
-  import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const API = API_BASE_URL;
 
 function Messages() {
   const [selectedConversation, setSelectedConversation] =

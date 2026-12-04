@@ -6,7 +6,7 @@ const uploadToCloudinary = (file, folder = "devconnect/chat") => {
     const stream = cloudinary.uploader.upload_stream(
       {
         folder,
-        resource_type: "auto",
+        resource_type: "image",
       },
       (error, result) => {
         if (error) return reject(error);

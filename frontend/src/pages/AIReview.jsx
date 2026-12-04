@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import axios from "axios";
+import { useState } from "react";
+import api from "../api/axios";
 import Editor from "@monaco-editor/react";
 
 function AIReview() {
@@ -16,43 +16,7 @@ console.log(add(5,10))
 
   const [pullRequest, setPullRequest] = useState(null);
 
-const [generatingPR, setGeneratingPR] = useState(false);
-
   const [loading, setLoading] = useState(false);
-
-  const loadingSteps = [
-    "Reading source code...",
-    "Checking security...",
-    "Reviewing architecture...",
-    "Analyzing performance...",
-    "Finding bugs...",
-    "Generating improvements...",
-    "Preparing engineering report..."
-  ];
-
-  const [loadingIndex, setLoadingIndex] = useState(0);
-
-  useEffect(() => {
-
-    if (!loading) return;
-
-    const interval = setInterval(() => {
-
-      setLoadingIndex((prev) => {
-
-        if (prev >= loadingSteps.length - 1) {
-          return prev;
-        }
-
-        return prev + 1;
-
-      });
-
-    }, 900);
-
-    return () => clearInterval(interval);
-
-  }, [loading]);
 
   async function handleReview() {
 
@@ -60,30 +24,26 @@ const [generatingPR, setGeneratingPR] = useState(false);
 
       setLoading(true);
 
-      setLoadingIndex(0);
 
-      const token = localStorage.getItem("token");
-
-      const res = await axios.post(
-        "http://localhost:5000/api/ai/review",
+      const res = await api.post(
+        "/ai/review",
         {
           filename,
+          language: "javascript",
           code,
         },
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
+        { timeout: 50_000 }
       );
 
-      setReview(res.data);
+      // The API returns the review fields at the top level.
+      setReview(res.data?.success ? res.data : null);
 
     } catch (err) {
 
-      console.log(err);
-
-      alert("AI Review Failed");
+      alert(
+        err.response?.data?.message ||
+        "AI Review Failed. Please try again."
+      );
 
     } finally {
 
@@ -92,9 +52,8 @@ const [generatingPR, setGeneratingPR] = useState(false);
     }
 
   }
-async function generatePR() {
-  try {
-    setPullRequest({
+function generatePRDraft() {
+  setPullRequest({
       title: "Improve code quality and follow engineering best practices",
 
       description: `
@@ -112,12 +71,9 @@ This pull request improves the overall engineering quality of the submitted code
 
 ### AI Review Score
 
-${review.score}/100
+${review.score}/10
       `,
     });
-  } catch (err) {
-    console.log(err);
-  }
 }
   return (
 
@@ -236,7 +192,7 @@ ${review.score}/100
                   </p>
 
                   <h2 className="mt-3 text-6xl font-black text-cyan-300">
-                    {review.score}/100
+                    {review.score}/10
                   </h2>
 
                   <p className="mt-4 text-slate-300">
@@ -378,7 +334,7 @@ ${review.score}/100
     </div>
 
     <button
-      onClick={generatePR}
+      onClick={generatePRDraft}
       className="rounded-xl bg-cyan-500 px-6 py-3 font-semibold text-black hover:bg-cyan-400"
     >
       Generate PR

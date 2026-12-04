@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../config/api.js";
 import { useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
@@ -12,12 +13,9 @@ function Login() {
   const navigate = useNavigate();
 
   const loginUser = async () => {
-    console.log("========== LOGIN START ==========");
-    console.log("Email:", email);
-
     try {
       const res = await axios.post(
-        "http://localhost:5000/api/auth/login",
+        `${API_BASE_URL}/auth/login`,
         {
           email,
           password,
@@ -30,27 +28,15 @@ function Login() {
         }
       );
 
-      console.log("LOGIN SUCCESS:", res.data);
-
       login(res.data.token);
-setUser(res.data.user);
-
-localStorage.setItem(
-  "user",
-  JSON.stringify(res.data.user)
-);
-
-      // Connect socket
-console.log("Connecting socket with:", res.data.user.id);
-
-navigate("/feed");
+      setUser(res.data.user);
+      localStorage.setItem("user", JSON.stringify(res.data.user));
+      navigate("/feed");
     } catch (err) {
-      console.log("LOGIN FAILED:", err);
-
       alert(
         err.response?.data?.message ||
-        err.message ||
-        "Login failed"
+          err.message ||
+          "Login failed"
       );
     }
   };

@@ -3,11 +3,13 @@ import mongoose from "mongoose";
 import Message from "../models/Message.js";
 import Conversation from "../models/Conversation.js";
 import uploadToCloudinary from "../utils/uploadToCloudinary.js";
-
 import {
-  getIO,
-  getReceiverSocketId,
-} from "../socket/socket.js";
+  buildBeforeMessageFilter,
+  buildMessagePage,
+  getMessagePageSize,
+} from "../utils/messagePagination.js";
+
+import { getIO } from "../socket/socket.js";
 
 /**
  * ==========================================
@@ -53,7 +55,7 @@ const populateMessage = (query) =>
   query
     .populate(
       "sender",
-      "name email profilePicture"
+      "name profilePicture"
     )
     .populate({
       path: "replyTo",
@@ -141,15 +143,10 @@ const emitToParticipants = (
         return;
       }
 
-      const socketId =
-        getReceiverSocketId(participantId);
-
-      if (socketId) {
-        io.to(socketId).emit(
-          event,
-          payload
-        );
-      }
+      io.to(`user:${participantId}`).emit(
+        event,
+        payload
+      );
     });
   } catch (error) {
     /**
@@ -550,16 +547,11 @@ export const sendMessage = async (
       data: populatedMessage,
     });
   } catch (error) {
-    console.error(
-      "Send Message Error:",
-      error
-    );
+    console.error("SEND MESSAGE ERROR:", { name: error?.name, code: error?.code });
 
     return res.status(500).json({
       success: false,
-      message:
-        error.message ||
-        "Failed to send message",
+      message: "Unable to send this message right now.",
     });
   } finally {
     await session.endSession();
@@ -572,66 +564,75 @@ export const sendMessage = async (
  * ==========================================
  */
 
-export const getMessages = async (
-  req,
-  res
-) => {
+export const getMessages = async (req, res) => {
   try {
-    const {
+    const { conversationId } = req.params;
+    const result = await getAuthorizedConversation(
       conversationId,
-    } = req.params;
-
-    const result =
-      await getAuthorizedConversation(
-        conversationId,
-        req.user._id
-      );
+      req.user._id
+    );
 
     if (result.error) {
-      return res
-        .status(result.error.status)
-        .json({
-          success: false,
-          message:
-            result.error.message,
-        });
+      return res.status(result.error.status).json({
+        success: false,
+        message: result.error.message,
+      });
     }
 
-    const messages =
-      await Message.find({
-        conversation:
-          conversationId,
-      })
-        .populate(
-          "sender",
-          "name email profilePicture"
-        )
-        .populate({
-          path: "replyTo",
-          populate: {
-            path: "sender",
-            select: "name",
-          },
-        })
-        .sort({
-          createdAt: 1,
+    const limit = getMessagePageSize(req.query.limit);
+    let filter = { conversation: result.conversation._id };
+
+    if (req.query.before !== undefined) {
+      const beforeId = req.query.before;
+      if (!isValidObjectId(beforeId)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid message cursor.",
         });
+      }
+
+      const cursorMessage = await Message.findOne({
+        _id: beforeId,
+        conversation: result.conversation._id,
+      })
+        .select("_id createdAt")
+        .lean();
+
+      if (!cursorMessage) {
+        return res.status(400).json({
+          success: false,
+          message: "Message cursor does not belong to this conversation.",
+        });
+      }
+
+      filter = buildBeforeMessageFilter(
+        result.conversation._id,
+        cursorMessage
+      );
+    }
+
+    const records = await populateMessage(
+      Message.find(filter)
+    )
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(limit + 1)
+      .lean();
+
+    const page = buildMessagePage(records, limit);
 
     return res.status(200).json({
       success: true,
-      messages,
+      ...page,
     });
   } catch (error) {
-    console.error(
-      "Get Messages Error:",
-      error
-    );
+    console.error("GET MESSAGES ERROR:", {
+      name: error?.name,
+      code: error?.code,
+    });
 
     return res.status(500).json({
       success: false,
-      message:
-        error.message ||
-        "Failed to load messages",
+      message: "Unable to load messages right now.",
     });
   }
 };
@@ -786,16 +787,11 @@ export const editMessage = async (
       data: populatedMessage,
     });
   } catch (error) {
-    console.error(
-      "Edit Message Error:",
-      error
-    );
+    console.error("EDIT MESSAGE ERROR:", { name: error?.name, code: error?.code });
 
     return res.status(500).json({
       success: false,
-      message:
-        error.message ||
-        "Failed to edit message",
+      message: "Unable to edit this message right now.",
     });
   }
 };
@@ -922,16 +918,11 @@ export const deleteMessage = async (
       data: populatedMessage,
     });
   } catch (error) {
-    console.error(
-      "Delete Message Error:",
-      error
-    );
+    console.error("DELETE MESSAGE ERROR:", { name: error?.name, code: error?.code });
 
     return res.status(500).json({
       success: false,
-      message:
-        error.message ||
-        "Failed to delete message",
+      message: "Unable to delete this message right now.",
     });
   }
 };
@@ -1076,16 +1067,11 @@ export const reactToMessage = async (
       data: populatedMessage,
     });
   } catch (error) {
-    console.error(
-      "React To Message Error:",
-      error
-    );
+    console.error("MESSAGE REACTION ERROR:", { name: error?.name, code: error?.code });
 
     return res.status(500).json({
       success: false,
-      message:
-        error.message ||
-        "Failed to update reaction",
+      message: "Unable to update this reaction right now.",
     });
   }
 };
@@ -1127,6 +1113,7 @@ export const markConversationAsRead =
             sender: {
               $ne: req.user._id,
             },
+            deleted: false,
             readBy: {
               $ne: req.user._id,
             },
@@ -1163,16 +1150,11 @@ export const markConversationAsRead =
           0,
       });
     } catch (error) {
-      console.error(
-        "Mark Conversation Read Error:",
-        error
-      );
+      console.error("MARK CONVERSATION READ ERROR:", { name: error?.name, code: error?.code });
 
       return res.status(500).json({
         success: false,
-        message:
-          error.message ||
-          "Failed to mark conversation as read",
+        message: "Unable to update read status right now.",
       });
     }
   };
@@ -1233,16 +1215,11 @@ export const getUnreadCount = async (
       unreadCount,
     });
   } catch (error) {
-    console.error(
-      "Get Unread Count Error:",
-      error
-    );
+    console.error("GET UNREAD COUNT ERROR:", { name: error?.name, code: error?.code });
 
     return res.status(500).json({
       success: false,
-      message:
-        error.message ||
-        "Failed to get unread count",
+      message: "Unable to load unread message count right now.",
     });
   }
 };
@@ -1274,6 +1251,13 @@ export const searchMessages = async (
       });
     }
 
+    if (q.length > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "Search query cannot exceed 100 characters.",
+      });
+    }
+
     const result =
       await getAuthorizedConversation(
         conversationId,
@@ -1295,13 +1279,12 @@ export const searchMessages = async (
 
     const messages =
       await Message.find({
-        conversation:
-          conversationId,
+        conversation: conversationId,
         deleted: false,
-        text: {
-          $regex: safeQuery,
-          $options: "i",
-        },
+        $or: [
+          { text: { $regex: safeQuery, $options: "i" } },
+          { "attachment.originalName": { $regex: safeQuery, $options: "i" } },
+        ],
       })
         .populate(
           "sender",
@@ -1316,26 +1299,27 @@ export const searchMessages = async (
         })
         .sort({
           createdAt: -1,
+          _id: -1,
         })
         .limit(
           MAX_SEARCH_RESULTS
         );
+
+    messages.reverse();
 
     return res.status(200).json({
       success: true,
       messages,
     });
   } catch (error) {
-    console.error(
-      "Search Messages Error:",
-      error
-    );
+    console.error("SEARCH MESSAGES ERROR:", {
+      name: error?.name,
+      code: error?.code,
+    });
 
     return res.status(500).json({
       success: false,
-      message:
-        error.message ||
-        "Failed to search messages",
+      message: "Unable to search messages right now.",
     });
   }
 };

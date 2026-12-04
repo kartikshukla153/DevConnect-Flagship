@@ -1,4 +1,4 @@
-import Post from "../models/Post.js";
+import Post from "../models/post.js";
 import createNotification from "../utils/createNotification.js";
 import cloudinary from "../config/cloudinary.js";
 
@@ -290,11 +290,11 @@ export const createPost = async (req, res) => {
       await Post.findById(post._id)
         .populate(
           "user",
-          "name email profilePicture avatar isOnline"
+          "name profilePicture avatar isOnline"
         )
         .populate(
           "comments.user",
-          "name email profilePicture avatar"
+          "name profilePicture avatar"
         );
 
     /*
@@ -351,11 +351,11 @@ export const getPosts = async (req, res) => {
       await Post.find()
         .populate(
           "user",
-          "name email profilePicture avatar isOnline"
+          "name profilePicture avatar isOnline"
         )
         .populate(
           "comments.user",
-          "name email profilePicture avatar"
+          "name profilePicture avatar"
         )
         .sort({
           createdAt: -1,

@@ -1,5 +1,6 @@
+import mongoose from "mongoose";
 import Notification from "../models/Notification.js";
-import { getIO, getReceiverSocketId } from "../socket/socket.js";
+import { getIO } from "../socket/socket.js";
 
 /**
  * SEND REAL-TIME NOTIFICATION
@@ -12,19 +13,9 @@ export const sendRealtimeNotification = async (
     // Save notification first
     const savedNotification = await Notification.create(notification);
 
-    const receiverSocketId = getReceiverSocketId(
-      recipient.toString()
-    );
-
-    if (receiverSocketId) {
-      getIO()
-        .to(receiverSocketId)
-        .emit("newNotification", savedNotification);
-
-      console.log(
-        `✅ Notification sent to socket ${receiverSocketId}`
-      );
-    }
+    getIO()
+      .to(`user:${recipient.toString()}`)
+      .emit("newNotification", savedNotification);
 
     return savedNotification;
   } catch (error) {
@@ -41,17 +32,23 @@ export const getMyNotifications = async (req, res) => {
       recipient: req.user._id,
     })
       .populate("sender", "name profilePicture")
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(100);
 
     return res.status(200).json({
       success: true,
       count: notifications.length,
       notifications,
+      hasMore: notifications.length === 100,
     });
   } catch (error) {
+    console.error("GET NOTIFICATIONS ERROR:", {
+      name: error?.name,
+      code: error?.code,
+    });
     return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Unable to load notifications right now.",
     });
   }
 };
@@ -64,6 +61,13 @@ export const markNotificationRead = async (
   res
 ) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.notificationId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid notification ID",
+      });
+    }
+
     const notification = await Notification.findById(
       req.params.notificationId
     );
@@ -94,9 +98,13 @@ export const markNotificationRead = async (
       message: "Notification marked as read",
     });
   } catch (error) {
+    console.error("NOTIFICATION UPDATE FAILED:", {
+      name: error?.name,
+      code: error?.code,
+    });
     return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Unable to update notification state right now.",
     });
   }
 };
@@ -124,9 +132,13 @@ export const markAllNotificationsRead = async (
       message: "All notifications marked as read",
     });
   } catch (error) {
+    console.error("NOTIFICATION UPDATE FAILED:", {
+      name: error?.name,
+      code: error?.code,
+    });
     return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Unable to update notification state right now.",
     });
   }
 };
@@ -147,9 +159,13 @@ export const getUnreadNotificationCount =
         unreadCount: count,
       });
     } catch (error) {
+      console.error("UNREAD COUNT FAILED:", {
+        name: error?.name,
+        code: error?.code,
+      });
       return res.status(500).json({
         success: false,
-        message: error.message,
+        message: "Unable to load unread notification count.",
       });
     }
   };

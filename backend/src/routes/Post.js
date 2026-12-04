@@ -11,7 +11,8 @@ import {
 } from "../controllers/postController.js";
 
 import authMiddleware from "../middleware/authMiddleware.js";
-import upload from "../middleware/uploadMiddleware.js";
+import { uploadRateLimiter, writeRateLimiter } from "../middleware/rateLimiter.js";
+import upload, { validateImageUpload } from "../middleware/uploadMiddleware.js";
 
 const router = express.Router();
 
@@ -25,10 +26,20 @@ const router = express.Router();
  * ============================================================
  */
 
+const limitPostUploads = (req, res, next) => {
+  if (req.is("multipart/form-data")) {
+    return uploadRateLimiter(req, res, next);
+  }
+  return next();
+};
+
 router.post(
   "/",
   authMiddleware,
+  writeRateLimiter,
+  limitPostUploads,
   upload.single("image"),
+  validateImageUpload,
   createPost
 );
 

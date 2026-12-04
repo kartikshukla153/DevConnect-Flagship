@@ -45,6 +45,7 @@ const profileSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
+      unique: true,
     },
 
     username: {
@@ -105,6 +106,8 @@ const profileSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+// The unique user field index enforces one profile per account.
 
 const Profile = mongoose.model("Profile", profileSchema);
 

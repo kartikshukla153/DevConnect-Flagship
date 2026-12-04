@@ -10,7 +10,6 @@ import {
   Image as ImageIcon,
   MoreVertical,
   Music2,
-  Pencil,
   Play,
   Reply,
   Trash2,

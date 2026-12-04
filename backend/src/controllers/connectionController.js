@@ -453,7 +453,7 @@ export const getPendingRequests = async (req, res) => {
       .select("connectionRequests")
       .populate(
         "connectionRequests",
-        "name email profilePicture bio skills location isOnline lastSeen"
+        "name profilePicture bio skills location isOnline lastSeen"
       );
 
     if (!user) {
@@ -711,7 +711,7 @@ export const getMyConnections = async (req, res) => {
       .select("connections")
       .populate(
         "connections",
-        "name email profilePicture bio skills location isOnline lastSeen"
+        "name profilePicture bio skills location isOnline lastSeen"
       );
 
     if (!user) {

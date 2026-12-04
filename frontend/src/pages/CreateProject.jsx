@@ -1,8 +1,9 @@
+import { API_BASE_URL } from "../config/api.js";
 import { useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 
-const API = "http://localhost:5000/api/projects";
+const API = `${API_BASE_URL}/projects`;
 
 function CreateProject() {
   const navigate = useNavigate();

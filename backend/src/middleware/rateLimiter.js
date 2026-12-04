@@ -82,22 +82,6 @@ export const authRateLimiter = createRateLimiter({
 
 /**
  * ============================================================
- * AI LIMITER
- * ============================================================
- *
- * AI requests can consume external provider resources, so this
- * remains much stricter than ordinary API traffic.
- */
-export const aiRateLimiter = createRateLimiter({
-  windowMs: 60 * 1000,
-  max: 30,
-
-  message:
-    "Too many AI requests. Please wait a moment and try again.",
-});
-
-/**
- * ============================================================
  * UPLOAD LIMITER
  * ============================================================
  */

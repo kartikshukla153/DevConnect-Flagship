@@ -130,6 +130,10 @@ const messageSchema = new mongoose.Schema(
   }
 );
 
+// Covers conversation history pages and unread-message lookups.
+messageSchema.index({ conversation: 1, createdAt: -1, _id: -1 });
+messageSchema.index({ conversation: 1, sender: 1, createdAt: -1 });
+
 export default mongoose.model(
   "Message",
   messageSchema

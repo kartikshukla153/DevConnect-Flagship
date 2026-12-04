@@ -122,7 +122,7 @@ export const parseRoadmap = (text) => {
 
   return {
     overview: roadmap.overview.trim(),
-    difficulty: roadmap.difficulty.trim(),
+    difficulty: ({ Beginner: "beginner", Intermediate: "medium", Advanced: "advanced" })[roadmap.difficulty.trim()],
     estimatedWeeks: roadmap.estimatedWeeks,
     techStack: [
       ...new Set(roadmap.techStack.map((item) => item.trim())),

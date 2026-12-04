@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../config/api.js";
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
@@ -25,7 +26,7 @@ import {
 
 import useNotifications from "../hooks/useNotifications";
 
-const API = "http://localhost:5000/api";
+const API = API_BASE_URL;
 
 const FILTERS = [
   { key: "all", label: "All" },

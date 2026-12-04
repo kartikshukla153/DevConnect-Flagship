@@ -30,6 +30,7 @@ export const getWorkspace = async (req, res) => {
         { members: { $elemMatch: { user: userId } } },
       ],
     })
+      .select("creator title description overview techStack estimatedWeeks difficulty aiGenerated rolesNeeded status githubRepo githubRepository liveLink members createdAt updatedAt")
       .populate("creator", "name username profilePicture")
       .populate("members.user", "name username profilePicture")
       .lean();

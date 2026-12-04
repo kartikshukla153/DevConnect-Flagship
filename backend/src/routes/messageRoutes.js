@@ -1,6 +1,7 @@
 import express from "express";
-import upload from "../middleware/uploadMiddleware.js";
+import upload, { validateImageUpload } from "../middleware/uploadMiddleware.js";
 import authMiddleware from "../middleware/authMiddleware.js";
+import { uploadRateLimiter, writeRateLimiter } from "../middleware/rateLimiter.js";
 
 import {
   sendMessage,
@@ -14,10 +15,20 @@ import {
 } from "../controllers/messageController.js";
 
 const router = express.Router();
+const limitMessageUploads = (req, res, next) => {
+  if (req.is("multipart/form-data")) {
+    return uploadRateLimiter(req, res, next);
+  }
+  return next();
+};
+
 router.post(
   "/:conversationId",
   authMiddleware,
+  writeRateLimiter,
+  limitMessageUploads,
   upload.single("attachment"),
+  validateImageUpload,
   sendMessage
 );
 router.get(

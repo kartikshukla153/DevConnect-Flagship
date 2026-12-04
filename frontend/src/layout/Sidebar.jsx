@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../config/api.js";
 import {
   Link,
   useLocation,
@@ -23,7 +24,7 @@ import {
 
 import { getSocket } from "../socket/socket";
 
-const API = "http://localhost:5000/api";
+const API = API_BASE_URL;
 
 function Sidebar() {
   const location = useLocation();
@@ -196,7 +197,6 @@ function Sidebar() {
     };
 
     const handleMessagesSeen = ({
-      conversationId,
       userId,
     }) => {
       /*

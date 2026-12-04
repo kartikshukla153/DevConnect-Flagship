@@ -47,12 +47,6 @@ function MemberCard({
 
           </h3>
 
-          <p className="text-sm text-gray-500">
-
-            {member.user?.email}
-
-          </p>
-
           <p
             className={`mt-1 text-xs font-medium ${
               isOnline

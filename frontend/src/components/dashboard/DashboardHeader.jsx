@@ -11,7 +11,7 @@ import { useNavigate } from "react-router-dom";
 function DashboardHeader() {
   const navigate = useNavigate();
 
-  let user = {};
+  let user;
 
   try {
     user = JSON.parse(

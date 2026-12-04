@@ -10,6 +10,14 @@ const conversationSchema = new mongoose.Schema(
       },
     ],
 
+    // Canonical, order-independent key for a one-to-one conversation.
+    // Sparse uniqueness keeps legacy conversations (without this field) valid.
+    participantKey: {
+      type: String,
+      immutable: true,
+      select: false,
+    },
+
     lastMessage: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Message",
@@ -36,6 +44,18 @@ const conversationSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+conversationSchema.index(
+  { participantKey: 1 },
+  {
+    unique: true,
+    sparse: true,
+    name: "uniq_direct_conversation_participant_key",
+  }
+);
+
+// Supports participant inbox lookups ordered by latest activity.
+conversationSchema.index({ participants: 1, lastMessageAt: -1, _id: -1 });
 
 const Conversation = mongoose.model(
   "Conversation",

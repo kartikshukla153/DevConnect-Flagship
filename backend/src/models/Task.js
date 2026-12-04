@@ -233,4 +233,9 @@ const taskSchema = new mongoose.Schema(
   }
 );
 
+// Supports project boards, status filters and assigned-task queries.
+taskSchema.index({ project: 1, createdAt: -1, _id: -1 });
+taskSchema.index({ project: 1, status: 1 });
+taskSchema.index({ assignedTo: 1, status: 1 });
+
 export default mongoose.model("Task", taskSchema);

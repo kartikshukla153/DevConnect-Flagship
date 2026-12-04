@@ -8,14 +8,22 @@ export default defineConfig([
   globalIgnores(['dist']),
   {
     files: ['**/*.{js,jsx}'],
-    extends: [
-      js.configs.recommended,
-      reactHooks.configs.flat.recommended,
-      reactRefresh.configs.vite,
-    ],
+    plugins: {
+      'react-hooks': reactHooks,
+      'react-refresh': reactRefresh,
+    },
     languageOptions: {
       globals: globals.browser,
       parserOptions: { ecmaFeatures: { jsx: true } },
+    },
+    rules: {
+      ...js.configs.recommended.rules,
+      // Enforce the two stable Rules of Hooks checks. React Compiler is not
+      // enabled in this Vite app, so compiler-only diagnostics are not gates.
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'warn',
+      // Fast Refresh is a development convenience, not a production correctness gate.
+      'react-refresh/only-export-components': 'warn',
     },
   },
 ])

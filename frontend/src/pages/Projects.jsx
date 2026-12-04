@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../config/api.js";
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import {
@@ -18,15 +19,7 @@ import {
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 
-function getApiBase() {
-  const configured = import.meta.env.VITE_API_URL?.trim();
-  const fallback = "http://localhost:5000/api";
-  let base = (configured || fallback).replace(/\/+$/, "");
-  if (!base.endsWith("/api")) base = `${base}/api`;
-  return base;
-}
-
-const API = `${getApiBase()}/projects`;
+const API = `${API_BASE_URL}/projects`;
 
 function getToken() {
   return (
@@ -207,6 +200,9 @@ function Projects() {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [projectsPage, setProjectsPage] = useState(1);
+  const [hasMoreProjects, setHasMoreProjects] = useState(false);
+  const [loadingMoreProjects, setLoadingMoreProjects] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
@@ -224,6 +220,7 @@ function Projects() {
 
     try {
       const response = await axios.get(API, {
+        params: { page: 1, limit: 24 },
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
@@ -234,6 +231,8 @@ function Projects() {
         .filter((project) => project._id);
 
       setProjects(normalized);
+      setProjectsPage(1);
+      setHasMoreProjects(Boolean(response.data?.hasMore));
     } catch (err) {
       console.error("Projects Load Error:", err);
       setError(
@@ -244,6 +243,44 @@ function Projects() {
     } finally {
       setLoading(false);
       setRefreshing(false);
+    }
+  };
+
+  const loadMoreProjects = async () => {
+    if (loadingMoreProjects || refreshing || !hasMoreProjects) return;
+
+    const token = getToken();
+    const nextPage = projectsPage + 1;
+
+    try {
+      setLoadingMoreProjects(true);
+      const response = await axios.get(API, {
+        params: { page: nextPage, limit: 24 },
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+
+      const nextProjects = extractProjects(response.data)
+        .map(normalizeProject)
+        .filter((project) => project._id);
+
+      setProjects((current) => {
+        const existingIds = new Set(current.map((project) => String(project._id)));
+        return [
+          ...current,
+          ...nextProjects.filter((project) => !existingIds.has(String(project._id))),
+        ];
+      });
+      setProjectsPage(nextPage);
+      setHasMoreProjects(Boolean(response.data?.hasMore));
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+          "Unable to load more projects right now."
+      );
+    } finally {
+      setLoadingMoreProjects(false);
     }
   };
 
@@ -559,6 +596,20 @@ function Projects() {
             ))}
           </div>
         </>
+      )}
+
+      {hasMoreProjects && (
+        <div className="flex justify-center pt-2">
+          <button
+            type="button"
+            onClick={loadMoreProjects}
+            disabled={loadingMoreProjects || refreshing}
+            className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-[#111827] px-5 py-3 text-sm font-semibold text-slate-300 transition hover:border-cyan-400/25 hover:text-cyan-200 disabled:cursor-wait disabled:opacity-60"
+          >
+            {loadingMoreProjects && <Loader2 size={15} className="animate-spin" />}
+            {loadingMoreProjects ? "Loading projects…" : "Load more projects"}
+          </button>
+        </div>
       )}
     </div>
   );

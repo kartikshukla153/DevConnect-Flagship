@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../config/api.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { AlertCircle, RefreshCw, Rss } from "lucide-react";
@@ -11,17 +12,7 @@ import FeedRightSidebar from "../components/feed/FeedRightSidebar";
    API CONFIG
 ========================================================= */
 
-function getApiBase() {
-  const configured =
-    import.meta.env.VITE_API_URL?.trim() ||
-    "http://localhost:5000/api";
-
-  const clean = configured.replace(/\/+$/, "");
-
-  return clean.endsWith("/api") ? clean : `${clean}/api`;
-}
-
-const API_BASE = getApiBase();
+const API_BASE = API_BASE_URL;
 
 /* =========================================================
    AUTH HELPERS
@@ -218,7 +209,7 @@ async function api(path, options = {}) {
 
   const text = await response.text();
 
-  let payload = {};
+  let payload;
 
   try {
     payload = text ? JSON.parse(text) : {};
@@ -488,7 +479,9 @@ export default function Feed() {
     try {
       const payload = await api("/posts", {
         method: "POST",
-        body: formData,
+        body: formData instanceof FormData
+          ? formData
+          : JSON.stringify(formData),
       });
 
       const created =

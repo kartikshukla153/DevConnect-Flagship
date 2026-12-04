@@ -1,6 +1,7 @@
+import { API_BASE_URL } from "../config/api.js";
 import axios from "axios";
 
-const API = "http://localhost:5000/api/projects";
+const API = `${API_BASE_URL}/projects`;
 
 const token = () => ({
   headers: {

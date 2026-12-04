@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../config/api.js";
 import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
@@ -25,13 +26,7 @@ import DashboardHeader from "../components/dashboard/DashboardHeader";
 const CARD =
   "rounded-2xl border border-white/[0.08] bg-[#0f1726]/90 shadow-[0_18px_50px_rgba(0,0,0,.16)]";
 
-function getApiBase() {
-  const configured = import.meta.env.VITE_API_URL?.trim() || "http://localhost:5000";
-  const base = configured.replace(/\/+$/, "");
-  return base.endsWith("/api") ? base : `${base}/api`;
-}
-
-const API_BASE = getApiBase();
+const API_BASE = API_BASE_URL;
 
 function getToken() {
   return (
@@ -73,7 +68,7 @@ async function api(path) {
   });
 
   const text = await response.text();
-  let data = {};
+  let data;
 
   try {
     data = text ? JSON.parse(text) : {};
@@ -442,7 +437,7 @@ export default function Dashboard() {
   });
 
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const [, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [serviceState, setServiceState] = useState({
     projects: "degraded",

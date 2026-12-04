@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../../config/api.js";
 import { useEffect, useState } from "react";
 import axios from "axios";
 import { Bell } from "lucide-react";
@@ -12,7 +13,7 @@ function NotificationBell() {
   const fetchUnreadCount = async () => {
     try {
       const res = await axios.get(
-        "http://localhost:5000/api/notifications/unread-count",
+        `${API_BASE_URL}/notifications/unread-count`,
         {
           headers: {
             Authorization: `Bearer ${token}`,

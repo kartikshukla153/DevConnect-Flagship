@@ -1,8 +1,9 @@
+import { API_BASE_URL } from "../config/api.js";
 import { useEffect, useState } from "react";
 import axios from "axios";
 import { getSocket } from "../socket/socket";
 
-const API = "http://localhost:5000/api/notifications";
+const API = `${API_BASE_URL}/notifications`;
 
 export default function useNotifications() {
   const [notifications, setNotifications] = useState([]);

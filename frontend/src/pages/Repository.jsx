@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import { fetchRepository } from "../api/github";
@@ -9,11 +9,7 @@ function Repository() {
   const [loading, setLoading] = useState(true);
   const [repository, setRepository] = useState(null);
 
-  useEffect(() => {
-    loadRepository();
-  }, [id]);
-
-  async function loadRepository() {
+  const loadRepository = useCallback(async () => {
     try {
       setLoading(true);
 
@@ -25,7 +21,11 @@ function Repository() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [id]);
+
+  useEffect(() => {
+    void loadRepository();
+  }, [loadRepository]);
 
   if (loading) {
     return (

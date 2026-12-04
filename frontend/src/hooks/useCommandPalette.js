@@ -1,11 +1,13 @@
 import { useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
+import useAuth from "./useAuth";
 
 import { useCommandPaletteContext } from "../context/CommandPaletteContext";
 import commands from "../data/commandPalette";
 
 export default function useCommandPalette() {
   const navigate = useNavigate();
+  const { logout } = useAuth();
 
   const {
     query,
@@ -47,6 +49,7 @@ export default function useCommandPalette() {
     if (typeof command.action === "function") {
       command.action({
         navigate,
+        logout,
       });
     }
 

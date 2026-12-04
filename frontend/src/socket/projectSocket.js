@@ -1,7 +1,6 @@
 import {
   connectSocket,
   getSocket,
-  disconnectSocket,
 } from "./socket";
 
 /*
@@ -15,8 +14,8 @@ After migration this file will be deleted.
 ===========================================
 */
 
-export function connectProjectSocket(userId) {
-  return connectSocket(userId);
+export function connectProjectSocket(token) {
+  return connectSocket(token);
 }
 
 export function getProjectSocket() {

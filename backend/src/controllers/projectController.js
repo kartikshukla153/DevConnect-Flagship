@@ -6,8 +6,12 @@ import Notification from "../models/Notification.js";
 import Task from "../models/Task.js";
 import Activity from "../models/Activity.js";
 import User from "../models/User.js";
+import ProjectMessage from "../models/ProjectMessage.js";
+import TaskComment from "../models/TaskComment.js";
+import Invitation from "../models/Invitation.js";
 
-import { emitProjectMemberJoined } from "../socket/socket.js";
+import { emitProjectMemberJoined, removeUserFromProjectRoom, getIO } from "../socket/socket.js";
+import { isValidGitHubRepositoryParts, parseGitHubRepositoryUrl } from "../utils/githubRepository.js";
 
 /*
 ===========================================================
@@ -54,6 +58,27 @@ const ALLOWED_DIFFICULTIES = [
   "expert",
 ];
 
+const normalizeDifficulty = (value) => {
+  if (
+    value === undefined ||
+    value === null ||
+    value === ""
+  ) {
+    return "";
+  }
+
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  const normalized = value.trim().toLowerCase();
+
+  if (normalized === "intermediate") {
+    return "medium";
+  }
+
+  return normalized;
+};
 const ALLOWED_MEMBER_ROLES = [
   "admin",
   "member",
@@ -273,18 +298,30 @@ async function createNotification({
   relatedProject = null,
 }) {
   try {
-    await Notification.create({
+    const notification = await Notification.create({
       recipient,
       sender,
       type,
       message,
       relatedProject,
     });
+    const populatedNotification = await Notification.findById(notification._id)
+      .populate("sender", "name profilePicture")
+      .lean();
+
+    try {
+      getIO().to(`user:${recipient.toString()}`).emit("newNotification", populatedNotification);
+    } catch (socketError) {
+      console.error("PROJECT NOTIFICATION SOCKET DELIVERY FAILED:", {
+        name: socketError?.name,
+        code: socketError?.code,
+      });
+    }
   } catch (error) {
-    console.error(
-      "Notification creation failed:",
-      error
-    );
+    console.error("PROJECT NOTIFICATION PERSISTENCE FAILED:", {
+      name: error?.name,
+      code: error?.code,
+    });
   }
 }
 
@@ -439,12 +476,16 @@ const validateProjectFields = ({
     };
   }
 
+  const normalizedDifficulty =
+    normalizeDifficulty(difficulty);
+
   if (
-    difficulty !== undefined &&
-    difficulty !== null &&
-    difficulty !== "" &&
-    !ALLOWED_DIFFICULTIES.includes(
-      difficulty
+    normalizedDifficulty === null ||
+    (
+      normalizedDifficulty !== "" &&
+      !ALLOWED_DIFFICULTIES.includes(
+        normalizedDifficulty
+      )
     )
   ) {
     return {
@@ -490,10 +531,7 @@ const validateProjectFields = ({
         estimatedWeeks === ""
           ? 0
           : Number(estimatedWeeks),
-      difficulty:
-        normalizeOptionalString(
-          difficulty
-        ),
+      difficulty: normalizedDifficulty,
     },
   };
 };
@@ -504,75 +542,24 @@ URL VALIDATION
 ===========================================================
 */
 
-const isValidHttpUrl = (
-  value
-) => {
+const isValidHttpUrl = (value) => {
+  if (typeof value !== "string" || value.length > 500) return false;
+
   try {
     const url = new URL(value);
 
     return (
-      url.protocol === "http:" ||
-      url.protocol === "https:"
+      ["http:", "https:"].includes(url.protocol) &&
+      Boolean(url.hostname) &&
+      !url.username &&
+      !url.password
     );
   } catch {
     return false;
   }
 };
 
-const parseGitHubRepositoryUrl = (
-  repositoryUrl
-) => {
-  const normalized =
-    normalizeString(
-      repositoryUrl
-    );
 
-  if (!normalized) {
-    return null;
-  }
-
-  let parsed;
-
-  try {
-    parsed = new URL(normalized);
-  } catch {
-    return null;
-  }
-
-  if (
-    parsed.protocol !== "https:" ||
-    parsed.hostname.toLowerCase() !==
-      "github.com"
-  ) {
-    return null;
-  }
-
-  const parts =
-    parsed.pathname
-      .replace(/^\/+|\/+$/g, "")
-      .split("/")
-      .filter(Boolean);
-
-  if (parts.length !== 2) {
-    return null;
-  }
-
-  const owner =
-    parts[0].replace(/\.git$/i, "");
-
-  const repo =
-    parts[1].replace(/\.git$/i, "");
-
-  if (!owner || !repo) {
-    return null;
-  }
-
-  return {
-    owner,
-    repo,
-    url: normalized,
-  };
-};
 
 /*
 ===========================================================
@@ -724,43 +711,50 @@ Do not expose:
 ===========================================================
 */
 
-export const getAllProjects = async (
-  req,
-  res
-) => {
+export const getAllProjects = async (req, res) => {
   try {
-    const projects =
-      await Project.find()
-        .populate(
-          "creator",
-          "name profilePicture headline"
-        )
-        .populate(
-          "members.user",
-          "name profilePicture headline"
-        )
-        .select(
-          "-pendingInvites -joinRequests"
-        )
-        .sort({
-          createdAt: -1,
-        });
+    const requestedPage = Number.parseInt(req.query.page, 10);
+    const requestedLimit = Number.parseInt(req.query.limit, 10);
+    const page = Number.isInteger(requestedPage) && requestedPage > 0
+      ? Math.min(requestedPage, 1_000)
+      : 1;
+    const limit = Number.isInteger(requestedLimit) && requestedLimit > 0
+      ? Math.min(requestedLimit, 50)
+      : 50;
+    const skip = (page - 1) * limit;
 
+    const [totalProjects, projects] = await Promise.all([
+      Project.countDocuments(),
+      Project.find()
+        .populate("creator", "name profilePicture headline")
+        .populate("members.user", "name profilePicture headline")
+        .select("-pendingInvites -joinRequests -aiDocumentation")
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+    ]);
+
+    const totalPages = Math.max(Math.ceil(totalProjects / limit), 1);
     return res.status(200).json({
       success: true,
+      page,
+      limit,
+      totalProjects,
+      totalPages,
+      hasMore: page < totalPages,
       count: projects.length,
       projects,
     });
   } catch (error) {
-    console.error(
-      "GET ALL PROJECTS ERROR:",
-      error
-    );
+    console.error("GET ALL PROJECTS ERROR:", {
+      name: error?.name,
+      code: error?.code,
+    });
 
     return res.status(500).json({
       success: false,
-      message:
-        "Unable to load projects",
+      message: "Unable to load projects right now.",
     });
   }
 };
@@ -803,7 +797,7 @@ export const getSingleProject =
             "name profilePicture headline skills"
           )
           .select(
-            "-pendingInvites -joinRequests"
+            "-pendingInvites -joinRequests -aiDocumentation"
           );
 
       if (!project) {
@@ -841,897 +835,525 @@ REQUEST TO JOIN PROJECT
 export const requestToJoinProject =
   async (req, res) => {
     try {
-      if (
-        !requireAuthenticatedUser(
-          req,
-          res
-        )
-      ) {
-        return;
+      if (!requireAuthenticatedUser(req, res)) return;
+
+      const { id: projectId } = req.params;
+      if (!isValidObjectId(projectId)) {
+        return res.status(400).json({ success: false, message: "Invalid project ID" });
       }
 
-      const {
-        id: projectId,
-      } = req.params;
-
-      if (
-        !isValidObjectId(
-          projectId
-        )
-      ) {
-        return res.status(400).json({
-          success: false,
-          message:
-            "Invalid project ID",
-        });
-      }
-
-      const project =
-        await Project.findById(
-          projectId
-        );
-
+      const project = await Project.findById(projectId);
       if (!project) {
-        return res.status(404).json({
-          success: false,
-          message:
-            "Project not found",
-        });
+        return res.status(404).json({ success: false, message: "Project not found" });
       }
 
-      const userId =
-        getUserId(req);
-
-      if (
-        isProjectMember(
-          project,
-          userId
-        )
-      ) {
+      const userId = getUserId(req);
+      if (isProjectMember(project, userId)) {
         return res.status(400).json({
           success: false,
-          message:
-            "You are already a member of this project",
+          message: "You are already a member of this project",
         });
       }
 
-      if (
-        project.status === "closed"
-      ) {
+      if (project.status === "closed") {
         return res.status(400).json({
           success: false,
-          message:
-            "This project is not accepting join requests",
+          message: "This project is not accepting join requests",
         });
       }
 
-      const alreadyRequested =
-        project.joinRequests.some(
-          (user) =>
-            user.toString() ===
-            userId
-        );
-
-      if (alreadyRequested) {
-        return res.status(400).json({
-          success: false,
-          message:
-            "Join request already sent",
-        });
-      }
-
-      const alreadyInvited =
-        project.pendingInvites.some(
-          (invite) =>
-            invite.user?.toString() ===
-            userId
-        );
-
-      if (alreadyInvited) {
-        return res.status(400).json({
-          success: false,
-          message:
-            "You already have a pending invitation",
-        });
-      }
-
-      project.joinRequests.push(
-        req.user._id
+      const update = await Project.updateOne(
+        {
+          _id: projectId,
+          status: { $ne: "closed" },
+          "members.user": { $ne: userId },
+          "pendingInvites.user": { $ne: userId },
+          joinRequests: { $ne: userId },
+        },
+        { $addToSet: { joinRequests: req.user._id } }
       );
 
-      await project.save();
+      if (update.modifiedCount !== 1) {
+        const latest = await Project.findById(projectId)
+          .select("status members pendingInvites joinRequests")
+          .lean();
+
+        if (!latest) {
+          return res.status(404).json({ success: false, message: "Project not found" });
+        }
+        if (latest.status === "closed") {
+          return res.status(400).json({
+            success: false,
+            message: "This project is not accepting join requests",
+          });
+        }
+        if (latest.members.some((member) => member.user?.toString() === userId)) {
+          return res.status(400).json({
+            success: false,
+            message: "You are already a member of this project",
+          });
+        }
+        if (latest.pendingInvites.some((invite) => invite.user?.toString() === userId)) {
+          return res.status(400).json({
+            success: false,
+            message: "You already have a pending invitation",
+          });
+        }
+        return res.status(409).json({
+          success: false,
+          message: "Join request already sent",
+        });
+      }
 
       await createNotification({
-        recipient:
-          project.creator,
-        sender:
-          req.user._id,
-        type:
-          "project_join_request",
+        recipient: project.creator,
+        sender: req.user._id,
+        type: "project_join_request",
         message: `${req.user.name} requested to join your project`,
-        relatedProject:
-          project._id,
+        relatedProject: project._id,
       });
 
       await createActivity({
-        project:
-          project._id,
-        user:
-          req.user._id,
-        type:
-          "join_request",
+        project: project._id,
+        user: req.user._id,
+        type: "join_request",
         message: `${req.user.name} requested to join the project`,
       });
 
       return res.status(200).json({
         success: true,
-        message:
-          "Join request sent successfully",
+        message: "Join request sent successfully",
       });
     } catch (error) {
-      console.error(
-        "REQUEST TO JOIN PROJECT ERROR:",
-        error
-      );
-
+      console.error("REQUEST TO JOIN PROJECT ERROR:", error);
       return res.status(500).json({
         success: false,
-        message:
-          "Unable to send join request",
+        message: "Unable to send join request",
       });
     }
   };
-
-/*
-===========================================================
-APPROVE JOIN REQUEST
-===========================================================
-*/
 
 export const approveJoinRequest =
   async (req, res) => {
     try {
-      if (
-        !requireAuthenticatedUser(
-          req,
-          res
-        )
-      ) {
-        return;
-      }
+      if (!requireAuthenticatedUser(req, res)) return;
 
-      const {
-        projectId,
-        userId,
-      } = req.params;
-
-      if (
-        !isValidObjectId(
-          projectId
-        ) ||
-        !isValidObjectId(userId)
-      ) {
+      const { projectId, userId } = req.params;
+      if (!isValidObjectId(projectId) || !isValidObjectId(userId)) {
         return res.status(400).json({
           success: false,
-          message:
-            "Invalid project or user ID",
+          message: "Invalid project or user ID",
         });
       }
 
-      const project =
-        await Project.findById(
-          projectId
-        );
-
+      const project = await Project.findById(projectId);
       if (!project) {
-        return res.status(404).json({
-          success: false,
-          message:
-            "Project not found",
-        });
+        return res.status(404).json({ success: false, message: "Project not found" });
       }
 
-      if (
-        !hasProjectRole(
-          project,
-          req.user._id,
-          ["owner", "admin"]
-        )
-      ) {
+      if (!hasProjectRole(project, req.user._id, ["owner", "admin"])) {
         return res.status(403).json({
           success: false,
-          message:
-            "Only owner or admin can approve join requests",
+          message: "Only owner or admin can approve join requests",
         });
       }
 
-      const requestExists =
-        project.joinRequests.some(
-          (user) =>
-            user.toString() ===
-            userId
-        );
+      if (!project.joinRequests.some((user) => user.toString() === userId)) {
+        return res.status(404).json({ success: false, message: "Join request not found" });
+      }
 
-      if (!requestExists) {
-        return res.status(404).json({
+      if (isProjectMember(project, userId)) {
+        await Project.updateOne(
+          { _id: projectId, joinRequests: userId },
+          {
+            $pull: {
+              joinRequests: userId,
+              pendingInvites: { user: userId },
+            },
+          }
+        );
+        return res.status(409).json({
           success: false,
-          message:
-            "Join request not found",
+          message: "User is already a project member",
         });
       }
 
-      const alreadyMember =
-        isProjectMember(
-          project,
-          userId
-        );
+      const updatedProject = await Project.findOneAndUpdate(
+        {
+          _id: projectId,
+          joinRequests: userId,
+          "members.user": { $ne: userId },
+          members: {
+            $elemMatch: {
+              user: req.user._id,
+              role: { $in: ["owner", "admin"] },
+            },
+          },
+        },
+        {
+          $pull: {
+            joinRequests: userId,
+            pendingInvites: { user: userId },
+          },
+          $push: {
+            members: { user: userId, role: "member" },
+          },
+        },
+        { new: true }
+      );
 
-      if (!alreadyMember) {
-        project.members.push({
-          user: userId,
-          role: "member",
+      if (!updatedProject) {
+        return res.status(409).json({
+          success: false,
+          message: "Join request or project membership changed; refresh and try again",
         });
       }
-
-      project.joinRequests =
-        project.joinRequests.filter(
-          (user) =>
-            user.toString() !==
-            userId
-        );
-
-      project.pendingInvites =
-        project.pendingInvites.filter(
-          (invite) =>
-            invite.user?.toString() !==
-            userId
-        );
-
-      await project.save();
 
       await createNotification({
         recipient: userId,
-        sender:
-          req.user._id,
-        type:
-          "project_invite",
-        message: `Your request to join "${project.title}" was accepted`,
-        relatedProject:
-          project._id,
+        sender: req.user._id,
+        type: "project_invite",
+        message: `Your request to join "${updatedProject.title}" was accepted`,
+        relatedProject: updatedProject._id,
       });
 
       await createActivity({
-        project:
-          project._id,
-        user:
-          req.user._id,
-        type:
-          "member_joined",
+        project: updatedProject._id,
+        user: req.user._id,
+        type: "member_joined",
         message: `${req.user.name} approved a join request`,
       });
 
-      emitProjectMemberJoined(
-        project._id,
-        {
-          user: userId,
-          role: "member",
-        }
-      );
+      try {
+        emitProjectMemberJoined(updatedProject._id, { user: userId, role: "member" });
+      } catch (socketError) {
+        console.error("PROJECT MEMBER EVENT FAILED:", socketError?.message || socketError);
+      }
 
-      return res.status(200).json({
-        success: true,
-        message:
-          "Join request approved",
-      });
+      return res.status(200).json({ success: true, message: "Join request approved" });
     } catch (error) {
-      console.error(
-        "APPROVE JOIN REQUEST ERROR:",
-        error
-      );
-
+      console.error("APPROVE JOIN REQUEST ERROR:", error);
       return res.status(500).json({
         success: false,
-        message:
-          "Unable to approve join request",
+        message: "Unable to approve join request",
       });
     }
   };
 
-/*
-===========================================================
-REJECT JOIN REQUEST
-===========================================================
-*/
-
 export const rejectJoinRequest =
   async (req, res) => {
     try {
-      if (
-        !requireAuthenticatedUser(
-          req,
-          res
-        )
-      ) {
-        return;
-      }
+      if (!requireAuthenticatedUser(req, res)) return;
 
-      const {
-        projectId,
-        userId,
-      } = req.params;
-
-      if (
-        !isValidObjectId(
-          projectId
-        ) ||
-        !isValidObjectId(userId)
-      ) {
+      const { projectId, userId } = req.params;
+      if (!isValidObjectId(projectId) || !isValidObjectId(userId)) {
         return res.status(400).json({
           success: false,
-          message:
-            "Invalid project or user ID",
+          message: "Invalid project or user ID",
         });
       }
 
-      const project =
-        await Project.findById(
-          projectId
-        );
-
+      const project = await Project.findById(projectId);
       if (!project) {
-        return res.status(404).json({
-          success: false,
-          message:
-            "Project not found",
-        });
+        return res.status(404).json({ success: false, message: "Project not found" });
       }
 
-      if (
-        !hasProjectRole(
-          project,
-          req.user._id,
-          ["owner", "admin"]
-        )
-      ) {
+      if (!hasProjectRole(project, req.user._id, ["owner", "admin"])) {
         return res.status(403).json({
           success: false,
-          message:
-            "Only owner or admin can reject join requests",
+          message: "Only owner or admin can reject join requests",
         });
       }
 
-      const requestExists =
-        project.joinRequests.some(
-          (user) =>
-            user.toString() ===
-            userId
-        );
+      const update = await Project.updateOne(
+        {
+          _id: projectId,
+          joinRequests: userId,
+          members: {
+            $elemMatch: {
+              user: req.user._id,
+              role: { $in: ["owner", "admin"] },
+            },
+          },
+        },
+        { $pull: { joinRequests: userId } }
+      );
 
-      if (!requestExists) {
-        return res.status(404).json({
+      if (update.modifiedCount !== 1) {
+        return res.status(409).json({
           success: false,
-          message:
-            "Join request not found",
+          message: "Join request or project permissions changed; refresh and try again",
         });
       }
-
-      project.joinRequests =
-        project.joinRequests.filter(
-          (user) =>
-            user.toString() !==
-            userId
-        );
-
-      await project.save();
 
       await createNotification({
         recipient: userId,
-        sender:
-          req.user._id,
-        type:
-          "connection_rejected",
+        sender: req.user._id,
+        type: "connection_rejected",
         message: `Your request to join "${project.title}" was rejected`,
-        relatedProject:
-          project._id,
+        relatedProject: project._id,
       });
 
       await createActivity({
-        project:
-          project._id,
-        user:
-          req.user._id,
-        type:
-          "join_request_rejected",
+        project: project._id,
+        user: req.user._id,
+        type: "join_request_rejected",
         message: `${req.user.name} rejected a join request`,
       });
 
       return res.status(200).json({
         success: true,
-        message:
-          "Join request rejected",
+        message: "Join request rejected",
       });
     } catch (error) {
-      console.error(
-        "REJECT JOIN REQUEST ERROR:",
-        error
-      );
-
+      console.error("REJECT JOIN REQUEST ERROR:", error);
       return res.status(500).json({
         success: false,
-        message:
-          "Unable to reject join request",
+        message: "Unable to reject join request",
       });
     }
   };
 
-/*
-===========================================================
-INVITE DEVELOPER
-===========================================================
-*/
-
 export const inviteDeveloperToProject =
   async (req, res) => {
     try {
-      if (
-        !requireAuthenticatedUser(
-          req,
-          res
-        )
-      ) {
-        return;
-      }
+      if (!requireAuthenticatedUser(req, res)) return;
 
-      const {
-        projectId,
-        userId,
-      } = req.params;
-
-      if (
-        !isValidObjectId(
-          projectId
-        ) ||
-        !isValidObjectId(userId)
-      ) {
+      const { projectId, userId } = req.params;
+      if (!isValidObjectId(projectId) || !isValidObjectId(userId)) {
         return res.status(400).json({
           success: false,
-          message:
-            "Invalid project or user ID",
+          message: "Invalid project or user ID",
         });
       }
 
-      const project =
-        await Project.findById(
-          projectId
-        );
-
+      const project = await Project.findById(projectId);
       if (!project) {
-        return res.status(404).json({
-          success: false,
-          message:
-            "Project not found",
-        });
+        return res.status(404).json({ success: false, message: "Project not found" });
       }
 
-      if (
-        !hasProjectRole(
-          project,
-          req.user._id,
-          ["owner", "admin"]
-        )
-      ) {
+      if (!hasProjectRole(project, req.user._id, ["owner", "admin"])) {
         return res.status(403).json({
           success: false,
-          message:
-            "Only owner or admin can invite developers",
+          message: "Only owner or admin can invite developers",
         });
       }
 
-      const targetUser =
-        await User.findById(
-          userId
-        ).select(
-          "_id name"
-        );
-
+      const targetUser = await User.findById(userId).select("_id name");
       if (!targetUser) {
-        return res.status(404).json({
+        return res.status(404).json({ success: false, message: "Developer not found" });
+      }
+
+      if (targetUser._id.toString() === req.user._id.toString()) {
+        return res.status(400).json({ success: false, message: "You cannot invite yourself" });
+      }
+
+      if (isProjectMember(project, userId)) {
+        return res.status(409).json({
           success: false,
-          message:
-            "Developer not found",
+          message: "Developer is already a member of this project",
         });
       }
 
-      if (
-        targetUser._id.toString() ===
-        req.user._id.toString()
-      ) {
-        return res.status(400).json({
+      const updatedProject = await Project.findOneAndUpdate(
+        {
+          _id: projectId,
+          "members.user": { $ne: userId },
+          "pendingInvites.user": { $ne: userId },
+          members: {
+            $elemMatch: {
+              user: req.user._id,
+              role: { $in: ["owner", "admin"] },
+            },
+          },
+        },
+        {
+          $pull: { joinRequests: userId },
+          $push: {
+            pendingInvites: {
+              user: userId,
+              invitedAt: new Date(),
+            },
+          },
+        },
+        { new: true }
+      );
+
+      if (!updatedProject) {
+        const latest = await Project.findById(projectId)
+          .select("members pendingInvites")
+          .lean();
+
+        if (!latest) {
+          return res.status(404).json({ success: false, message: "Project not found" });
+        }
+        if (latest.members.some((member) => member.user?.toString() === userId)) {
+          return res.status(409).json({
+            success: false,
+            message: "Developer is already a member of this project",
+          });
+        }
+        return res.status(409).json({
           success: false,
-          message:
-            "You cannot invite yourself",
+          message: "Invitation already sent or your project permissions changed",
         });
       }
-
-      if (
-        isProjectMember(
-          project,
-          userId
-        )
-      ) {
-        return res.status(400).json({
-          success: false,
-          message:
-            "Developer is already a member of this project",
-        });
-      }
-
-      const inviteExists =
-        project.pendingInvites.some(
-          (invite) =>
-            invite.user?.toString() ===
-            userId
-        );
-
-      if (inviteExists) {
-        return res.status(400).json({
-          success: false,
-          message:
-            "Invitation already sent",
-        });
-      }
-
-      const joinRequestExists =
-        project.joinRequests.some(
-          (user) =>
-            user.toString() ===
-            userId
-        );
-
-      if (joinRequestExists) {
-        project.joinRequests =
-          project.joinRequests.filter(
-            (user) =>
-              user.toString() !==
-              userId
-          );
-      }
-
-      /*
-        The current Project schema intentionally contains only:
-        user + invitedAt.
-
-        Do not write undeclared fields such as invitedBy here.
-      */
-      project.pendingInvites.push({
-        user: userId,
-        invitedAt:
-          new Date(),
-      });
-
-      await project.save();
 
       await createNotification({
         recipient: userId,
-        sender:
-          req.user._id,
-        type:
-          "project_invite",
-        message: `${req.user.name} invited you to join "${project.title}"`,
-        relatedProject:
-          project._id,
+        sender: req.user._id,
+        type: "project_invite",
+        message: `${req.user.name} invited you to join "${updatedProject.title}"`,
+        relatedProject: updatedProject._id,
       });
 
       await createActivity({
-        project:
-          project._id,
-        user:
-          req.user._id,
-        type:
-          "invite_sent",
+        project: updatedProject._id,
+        user: req.user._id,
+        type: "invite_sent",
         message: `${req.user.name} invited ${targetUser.name} to join the project`,
       });
 
       return res.status(200).json({
         success: true,
-        message:
-          "Developer invited successfully",
+        message: "Developer invited successfully",
       });
     } catch (error) {
-      console.error(
-        "INVITE DEVELOPER ERROR:",
-        error
-      );
-
+      console.error("INVITE DEVELOPER ERROR:", error);
       return res.status(500).json({
         success: false,
-        message:
-          "Unable to invite developer",
+        message: "Unable to invite developer",
       });
     }
   };
 
-/*
-===========================================================
-ACCEPT PROJECT INVITE
-===========================================================
-*/
-
 export const acceptProjectInvite =
   async (req, res) => {
     try {
-      if (
-        !requireAuthenticatedUser(
-          req,
-          res
-        )
-      ) {
-        return;
+      if (!requireAuthenticatedUser(req, res)) return;
+
+      const { projectId } = req.params;
+      const userId = getUserId(req);
+
+      if (!isValidObjectId(projectId)) {
+        return res.status(400).json({ success: false, message: "Invalid project ID" });
       }
 
-      const {
-        projectId,
-      } = req.params;
+      const updatedProject = await Project.findOneAndUpdate(
+        {
+          _id: projectId,
+          "pendingInvites.user": userId,
+          "members.user": { $ne: userId },
+        },
+        {
+          $pull: { pendingInvites: { user: userId } },
+          $push: { members: { user: userId, role: "member" } },
+        },
+        { new: true }
+      );
 
-      const userId =
-        getUserId(req);
+      if (!updatedProject) {
+        const project = await Project.findById(projectId)
+          .select("creator members pendingInvites")
+          .lean();
 
-      if (
-        !isValidObjectId(
-          projectId
-        )
-      ) {
-        return res.status(400).json({
-          success: false,
-          message:
-            "Invalid project ID",
-        });
+        if (!project) {
+          return res.status(404).json({ success: false, message: "Project not found" });
+        }
+        if (project.members.some((member) => member.user?.toString() === userId)) {
+          return res.status(409).json({
+            success: false,
+            message: "You are already a member of this project",
+          });
+        }
+        return res.status(404).json({ success: false, message: "Invite not found" });
       }
 
-      const project =
-        await Project.findById(
-          projectId
-        );
-
-      if (!project) {
-        return res.status(404).json({
-          success: false,
-          message:
-            "Project not found",
-        });
-      }
-
-      const inviteExists =
-        project.pendingInvites.some(
-          (invite) =>
-            invite.user?.toString() ===
-            userId
-        );
-
-      if (!inviteExists) {
-        return res.status(404).json({
-          success: false,
-          message:
-            "Invite not found",
-        });
-      }
-
-      if (
-        isProjectMember(
-          project,
-          userId
-        )
-      ) {
-        return res.status(400).json({
-          success: false,
-          message:
-            "You are already a member of this project",
-        });
-      }
-
-      /*
-        Remove invitation and create membership in the same
-        project document mutation.
-      */
-      project.pendingInvites =
-        project.pendingInvites.filter(
-          (invite) =>
-            invite.user?.toString() !==
-            userId
-        );
-
-      project.members.push({
-        user: userId,
-        role: "member",
-      });
-
-      await project.save();
-
-      /*
-        IMPORTANT:
-        Persistence happens before realtime delivery.
-      */
       try {
-        emitProjectMemberJoined(
-          project._id,
-          {
-            user: userId,
-            role: "member",
-          }
-        );
+        emitProjectMemberJoined(updatedProject._id, { user: userId, role: "member" });
       } catch (socketError) {
-        console.error(
-          "PROJECT MEMBER SOCKET EVENT FAILED:",
-          socketError
-        );
+        console.error("PROJECT MEMBER SOCKET EVENT FAILED:", socketError?.message || socketError);
       }
 
       await createNotification({
-        recipient:
-          project.creator,
-        sender:
-          userId,
-        type:
-          "project_invite",
-        message:
-          "A developer accepted your project invite",
-        relatedProject:
-          project._id,
+        recipient: updatedProject.creator,
+        sender: userId,
+        type: "project_invite",
+        message: "A developer accepted your project invite",
+        relatedProject: updatedProject._id,
       });
 
       await createActivity({
-        project:
-          project._id,
-        user:
-          userId,
-        type:
-          "invite_accepted",
+        project: updatedProject._id,
+        user: userId,
+        type: "invite_accepted",
         message: `${req.user.name} accepted the project invitation`,
       });
 
       await createActivity({
-        project:
-          project._id,
-        user:
-          userId,
-        type:
-          "member_joined",
+        project: updatedProject._id,
+        user: userId,
+        type: "member_joined",
         message: `${req.user.name} joined the project`,
       });
 
       return res.status(200).json({
         success: true,
-        message:
-          "Project invite accepted successfully",
+        message: "Project invite accepted successfully",
       });
     } catch (error) {
-      console.error(
-        "ACCEPT PROJECT INVITE ERROR:",
-        error
-      );
-
+      console.error("ACCEPT PROJECT INVITE ERROR:", error);
       return res.status(500).json({
         success: false,
-        message:
-          "Unable to accept project invitation",
+        message: "Unable to accept project invitation",
       });
     }
   };
 
-/*
-===========================================================
-REJECT PROJECT INVITE
-===========================================================
-*/
-
 export const rejectProjectInvite =
   async (req, res) => {
     try {
-      if (
-        !requireAuthenticatedUser(
-          req,
-          res
-        )
-      ) {
-        return;
+      if (!requireAuthenticatedUser(req, res)) return;
+
+      const { projectId } = req.params;
+      const userId = getUserId(req);
+
+      if (!isValidObjectId(projectId)) {
+        return res.status(400).json({ success: false, message: "Invalid project ID" });
       }
 
-      const {
-        projectId,
-      } = req.params;
-
-      const userId =
-        getUserId(req);
-
-      if (
-        !isValidObjectId(
-          projectId
-        )
-      ) {
-        return res.status(400).json({
-          success: false,
-          message:
-            "Invalid project ID",
-        });
-      }
-
-      const project =
-        await Project.findById(
-          projectId
-        );
+      const project = await Project.findOneAndUpdate(
+        { _id: projectId, "pendingInvites.user": userId },
+        { $pull: { pendingInvites: { user: userId } } },
+        { new: true }
+      );
 
       if (!project) {
         return res.status(404).json({
           success: false,
-          message:
-            "Project not found",
+          message: "Project invitation not found",
         });
       }
-
-      const inviteExists =
-        project.pendingInvites.some(
-          (invite) =>
-            invite.user?.toString() ===
-            userId
-        );
-
-      if (!inviteExists) {
-        return res.status(404).json({
-          success: false,
-          message:
-            "Invite not found",
-        });
-      }
-
-      project.pendingInvites =
-        project.pendingInvites.filter(
-          (invite) =>
-            invite.user?.toString() !==
-            userId
-        );
-
-      await project.save();
 
       await createActivity({
-        project:
-          project._id,
-        user:
-          userId,
-        type:
-          "invite_rejected",
+        project: project._id,
+        user: userId,
+        type: "invite_rejected",
         message: `${req.user.name} rejected the project invitation`,
       });
 
       return res.status(200).json({
         success: true,
-        message:
-          "Project invite rejected successfully",
+        message: "Project invite rejected successfully",
       });
     } catch (error) {
-      console.error(
-        "REJECT PROJECT INVITE ERROR:",
-        error
-      );
-
+      console.error("REJECT PROJECT INVITE ERROR:", error);
       return res.status(500).json({
         success: false,
-        message:
-          "Unable to reject project invitation",
+        message: "Unable to reject project invitation",
       });
     }
   };
-
-/*
-===========================================================
-DELETE PROJECT
-
-Uses a MongoDB transaction so project deletion and its
-dependent Task / Notification / Activity records do not
-silently diverge.
-
-MongoDB Atlas supports transactions.
-===========================================================
-*/
 
 export const deleteProject =
   async (req, res) => {
@@ -1795,6 +1417,27 @@ export const deleteProject =
       await session.withTransaction(
         async () => {
           await Task.deleteMany(
+            {
+              project: id,
+            },
+            { session }
+          );
+
+          await TaskComment.deleteMany(
+            {
+              project: id,
+            },
+            { session }
+          );
+
+          await ProjectMessage.deleteMany(
+            {
+              project: id,
+            },
+            { session }
+          );
+
+          await Invitation.deleteMany(
             {
               project: id,
             },
@@ -1998,26 +1641,26 @@ export const updateProject =
           normalizedOverview;
       }
 
-      if (
-        difficulty !== undefined
-      ) {
+      if (difficulty !== undefined) {
+        const normalizedDifficulty =
+          normalizeDifficulty(difficulty);
+
         if (
-          difficulty !== "" &&
-          !ALLOWED_DIFFICULTIES.includes(
-            difficulty
+          normalizedDifficulty === null ||
+          (
+            normalizedDifficulty !== "" &&
+            !ALLOWED_DIFFICULTIES.includes(
+              normalizedDifficulty
+            )
           )
         ) {
           return res.status(400).json({
             success: false,
-            message:
-              "Invalid project difficulty",
+            message: "Invalid project difficulty",
           });
         }
 
-        project.difficulty =
-          normalizeOptionalString(
-            difficulty
-          );
+        project.difficulty = normalizedDifficulty;
       }
 
       if (
@@ -2203,43 +1846,33 @@ export const getProjectDashboard =
         });
       }
 
-      const tasks =
-        await Task.find({
-          project: projectId,
-        }).select(
-          "status"
-        );
+      const [taskStats] = await Task.aggregate([
+        { $match: { project: new mongoose.Types.ObjectId(projectId) } },
+        {
+          $group: {
+            _id: null,
+            totalTasks: { $sum: 1 },
+            todoTasks: {
+              $sum: { $cond: [{ $eq: ["$status", "todo"] }, 1, 0] },
+            },
+            inProgressTasks: {
+              $sum: { $cond: [{ $eq: ["$status", "in-progress"] }, 1, 0] },
+            },
+            reviewTasks: {
+              $sum: { $cond: [{ $eq: ["$status", "review"] }, 1, 0] },
+            },
+            completedTasks: {
+              $sum: { $cond: [{ $eq: ["$status", "completed"] }, 1, 0] },
+            },
+          },
+        },
+      ]);
 
-      const totalTasks =
-        tasks.length;
-
-      const todoTasks =
-        tasks.filter(
-          (task) =>
-            task.status ===
-            "todo"
-        ).length;
-
-      const inProgressTasks =
-        tasks.filter(
-          (task) =>
-            task.status ===
-            "in-progress"
-        ).length;
-
-      const reviewTasks =
-        tasks.filter(
-          (task) =>
-            task.status ===
-            "review"
-        ).length;
-
-      const completedTasks =
-        tasks.filter(
-          (task) =>
-            task.status ===
-            "completed"
-        ).length;
+      const totalTasks = taskStats?.totalTasks || 0;
+      const todoTasks = taskStats?.todoTasks || 0;
+      const inProgressTasks = taskStats?.inProgressTasks || 0;
+      const reviewTasks = taskStats?.reviewTasks || 0;
+      const completedTasks = taskStats?.completedTasks || 0;
 
       const completionRate =
         totalTasks === 0
@@ -2457,14 +2090,19 @@ export const getProjectMembers =
         });
       }
 
+      const canManageMembers = ["owner", "admin"].includes(
+        req.projectMember?.role
+      );
+
       return res.status(200).json({
         success: true,
-        members:
-          project.members,
-        pendingInvites:
-          project.pendingInvites,
-        joinRequests:
-          project.joinRequests,
+        members: project.members,
+        pendingInvites: canManageMembers
+          ? project.pendingInvites
+          : [],
+        joinRequests: canManageMembers
+          ? project.joinRequests
+          : [],
       });
     } catch (error) {
       console.error(
@@ -2489,473 +2127,317 @@ CHANGE MEMBER ROLE
 export const changeMemberRole =
   async (req, res) => {
     try {
-      if (
-        !requireAuthenticatedUser(
-          req,
-          res
-        )
-      ) {
-        return;
-      }
+      if (!requireAuthenticatedUser(req, res)) return;
 
-      const {
-        projectId,
-        userId,
-      } = req.params;
+      const { projectId, userId } = req.params;
+      const { role } = req.body || {};
 
-      const { role } =
-        req.body || {};
-
-      if (
-        !isValidObjectId(
-          projectId
-        ) ||
-        !isValidObjectId(userId)
-      ) {
+      if (!isValidObjectId(projectId) || !isValidObjectId(userId)) {
         return res.status(400).json({
           success: false,
-          message:
-            "Invalid project or user ID",
+          message: "Invalid project or user ID",
         });
       }
 
-      if (
-        !ALLOWED_MEMBER_ROLES.includes(
-          role
-        )
-      ) {
-        return res.status(400).json({
-          success: false,
-          message:
-            "Invalid role",
-        });
+      if (!ALLOWED_MEMBER_ROLES.includes(role)) {
+        return res.status(400).json({ success: false, message: "Invalid role" });
       }
 
-      const project =
-        await Project.findById(
-          projectId
-        );
-
+      const project = await Project.findById(projectId);
       if (!project) {
-        return res.status(404).json({
-          success: false,
-          message:
-            "Project not found",
-        });
+        return res.status(404).json({ success: false, message: "Project not found" });
       }
 
-      if (
-        !isProjectOwner(
-          project,
-          req.user._id
-        )
-      ) {
+      if (!isProjectOwner(project, req.user._id)) {
         return res.status(403).json({
           success: false,
-          message:
-            "Only the project owner can change member roles",
+          message: "Only the project owner can change member roles",
         });
       }
 
-      const member =
-        getProjectMember(
-          project,
-          userId
-        );
-
+      const member = getProjectMember(project, userId);
       if (!member) {
-        return res.status(404).json({
-          success: false,
-          message:
-            "Member not found",
-        });
+        return res.status(404).json({ success: false, message: "Member not found" });
       }
 
-      if (
-        member.role ===
-        "owner"
-      ) {
+      if (member.role === "owner") {
         return res.status(400).json({
           success: false,
-          message:
-            "Owner role cannot be changed",
+          message: "Owner role cannot be changed",
         });
       }
 
-      if (
-        member.role === role
-      ) {
+      if (member.role === role) {
         return res.status(400).json({
           success: false,
-          message:
-            "Member already has this role",
+          message: "Member already has this role",
         });
       }
 
-      const previousRole =
-        member.role;
+      const update = await Project.updateOne(
+        {
+          _id: projectId,
+          creator: req.user._id,
+          members: {
+            $elemMatch: {
+              user: userId,
+              role: member.role,
+            },
+          },
+        },
+        { $set: { "members.$.role": role } }
+      );
 
-      member.role = role;
-
-      await project.save();
+      if (update.modifiedCount !== 1) {
+        return res.status(409).json({
+          success: false,
+          message: "Member role changed; refresh and try again",
+        });
+      }
 
       await createActivity({
-        project:
-          project._id,
-        user:
-          req.user._id,
-        type:
-          role === "admin"
-            ? "member_promoted"
-            : "member_demoted",
-        message: `${req.user.name} changed a member role from ${previousRole} to ${role}`,
+        project: project._id,
+        user: req.user._id,
+        type: role === "admin" ? "member_promoted" : "member_demoted",
+        message: `${req.user.name} changed a member role from ${member.role} to ${role}`,
       });
 
       await createNotification({
         recipient: userId,
-        sender:
-          req.user._id,
-        type:
-          "project_role_updated",
+        sender: req.user._id,
+        type: "project_role_updated",
         message: `Your role has been changed to ${role}`,
-        relatedProject:
-          project._id,
+        relatedProject: project._id,
       });
 
       return res.status(200).json({
         success: true,
-        message:
-          "Member role updated successfully",
+        message: "Member role updated successfully",
       });
     } catch (error) {
-      console.error(
-        "CHANGE MEMBER ROLE ERROR:",
-        error
-      );
-
+      console.error("CHANGE MEMBER ROLE ERROR:", error);
       return res.status(500).json({
         success: false,
-        message:
-          "Unable to update member role",
+        message: "Unable to update member role",
       });
     }
   };
-
-/*
-===========================================================
-REMOVE MEMBER
-
-When a member is removed:
-- membership is removed
-- tasks assigned to them are unassigned
-- audit activity is recorded
-- notification is sent
-
-We deliberately do NOT invent a new notification enum value.
-The current Notification schema does not support
-"project_member_removed".
-===========================================================
-*/
 
 export const removeMember =
   async (req, res) => {
+    let session;
+
     try {
-      if (
-        !requireAuthenticatedUser(
-          req,
-          res
-        )
-      ) {
-        return;
-      }
+      if (!requireAuthenticatedUser(req, res)) return;
 
-      const {
-        projectId,
-        userId,
-      } = req.params;
-
-      if (
-        !isValidObjectId(
-          projectId
-        ) ||
-        !isValidObjectId(userId)
-      ) {
+      const { projectId, userId } = req.params;
+      if (!isValidObjectId(projectId) || !isValidObjectId(userId)) {
         return res.status(400).json({
           success: false,
-          message:
-            "Invalid project or user ID",
+          message: "Invalid project or user ID",
         });
       }
 
-      const project =
-        await Project.findById(
-          projectId
-        );
-
+      const project = await Project.findById(projectId);
       if (!project) {
-        return res.status(404).json({
-          success: false,
-          message:
-            "Project not found",
-        });
+        return res.status(404).json({ success: false, message: "Project not found" });
       }
 
-      if (
-        !isProjectOwner(
-          project,
-          req.user._id
-        )
-      ) {
+      if (!isProjectOwner(project, req.user._id)) {
         return res.status(403).json({
           success: false,
-          message:
-            "Only the project owner can remove members",
+          message: "Only the project owner can remove members",
         });
       }
 
-      const member =
-        getProjectMember(
-          project,
-          userId
-        );
-
+      const member = getProjectMember(project, userId);
       if (!member) {
-        return res.status(404).json({
-          success: false,
-          message:
-            "Member not found",
-        });
+        return res.status(404).json({ success: false, message: "Member not found" });
       }
 
-      if (
-        member.role ===
-        "owner"
-      ) {
+      if (member.role === "owner") {
         return res.status(400).json({
           success: false,
-          message:
-            "Owner cannot be removed",
+          message: "Owner cannot be removed",
         });
       }
 
-      project.members =
-        project.members.filter(
-          (memberItem) =>
-            memberItem.user?.toString() !==
-            userId
+      session = await mongoose.startSession();
+      let removed = false;
+
+      await session.withTransaction(async () => {
+        removed = false;
+        const membershipUpdate = await Project.updateOne(
+          {
+            _id: projectId,
+            creator: req.user._id,
+            members: {
+              $elemMatch: {
+                user: userId,
+                role: member.role,
+              },
+            },
+          },
+          { $pull: { members: { user: userId } } },
+          { session }
         );
 
-      /*
-        A removed developer can no longer own active work
-        inside the project. Unassign those tasks so the
-        project does not contain dangling ownership.
-      */
-      await Task.updateMany(
-        {
-          project: project._id,
-          assignedTo: userId,
-        },
-        {
-          $set: {
-            assignedTo: null,
-          },
+        if (membershipUpdate.modifiedCount !== 1) {
+          return;
         }
-      );
 
-      await project.save();
+        await Task.updateMany(
+          { project: projectId, assignedTo: userId },
+          { $set: { assignedTo: null } },
+          { session }
+        );
+
+        removed = true;
+      });
+
+      if (!removed) {
+        return res.status(409).json({
+          success: false,
+          message: "Project membership changed; refresh and try again",
+        });
+      }
+
+      try {
+        await removeUserFromProjectRoom(project._id, userId);
+      } catch (socketError) {
+        console.error("PROJECT ROOM REVOCATION FAILED:", socketError?.message || socketError);
+      }
 
       await createActivity({
-        project:
-          project._id,
-        user:
-          req.user._id,
-        type:
-          "member_removed",
+        project: project._id,
+        user: req.user._id,
+        type: "member_removed",
         message: `${req.user.name} removed a member from the project`,
       });
 
-      /*
-        Current Notification schema does not have a dedicated
-        member-removed type. Use the existing supported
-        connection_removed event rather than violating the
-        enum and causing a validation failure.
-      */
       await createNotification({
         recipient: userId,
-        sender:
-          req.user._id,
-        type:
-          "connection_removed",
+        sender: req.user._id,
+        type: "connection_removed",
         message: `You have been removed from "${project.title}"`,
-        relatedProject:
-          project._id,
+        relatedProject: project._id,
       });
 
       return res.status(200).json({
         success: true,
-        message:
-          "Member removed successfully",
+        message: "Member removed successfully",
       });
     } catch (error) {
-      console.error(
-        "REMOVE MEMBER ERROR:",
-        error
-      );
-
+      console.error("REMOVE MEMBER ERROR:", error);
       return res.status(500).json({
         success: false,
-        message:
-          "Unable to remove member",
+        message: "Unable to remove member",
       });
+    } finally {
+      if (session) await session.endSession();
     }
   };
 
-/*
-===========================================================
-LEAVE PROJECT
-===========================================================
-*/
-
 export const leaveProject =
   async (req, res) => {
+    let session;
+
     try {
-      if (
-        !requireAuthenticatedUser(
-          req,
-          res
-        )
-      ) {
-        return;
+      if (!requireAuthenticatedUser(req, res)) return;
+
+      const { projectId } = req.params;
+      if (!isValidObjectId(projectId)) {
+        return res.status(400).json({ success: false, message: "Invalid project ID" });
       }
 
-      const {
-        projectId,
-      } = req.params;
-
-      if (
-        !isValidObjectId(
-          projectId
-        )
-      ) {
-        return res.status(400).json({
-          success: false,
-          message:
-            "Invalid project ID",
-        });
-      }
-
-      const project =
-        await Project.findById(
-          projectId
-        );
-
+      const project = await Project.findById(projectId);
       if (!project) {
-        return res.status(404).json({
-          success: false,
-          message:
-            "Project not found",
-        });
+        return res.status(404).json({ success: false, message: "Project not found" });
       }
 
-      const userId =
-        getUserId(req);
-
-      const member =
-        getProjectMember(
-          project,
-          userId
-        );
+      const userId = getUserId(req);
+      const member = getProjectMember(project, userId);
 
       if (!member) {
         return res.status(404).json({
           success: false,
-          message:
-            "You are not a member",
+          message: "You are not a member",
         });
       }
 
-      if (
-        member.role ===
-        "owner"
-      ) {
+      if (member.role === "owner") {
         return res.status(400).json({
           success: false,
-          message:
-            "Transfer ownership before leaving the project",
+          message: "Transfer ownership before leaving the project",
         });
       }
 
-      project.members =
-        project.members.filter(
-          (memberItem) =>
-            memberItem.user?.toString() !==
-            userId
+      session = await mongoose.startSession();
+      let left = false;
+
+      await session.withTransaction(async () => {
+        left = false;
+        const membershipUpdate = await Project.updateOne(
+          {
+            _id: projectId,
+            members: {
+              $elemMatch: {
+                user: req.user._id,
+                role: member.role,
+              },
+            },
+          },
+          { $pull: { members: { user: req.user._id } } },
+          { session }
         );
 
-      await Task.updateMany(
-        {
-          project:
-            project._id,
-          assignedTo:
-            req.user._id,
-        },
-        {
-          $set: {
-            assignedTo: null,
-          },
+        if (membershipUpdate.modifiedCount !== 1) {
+          return;
         }
-      );
 
-      await project.save();
+        await Task.updateMany(
+          { project: projectId, assignedTo: req.user._id },
+          { $set: { assignedTo: null } },
+          { session }
+        );
+
+        left = true;
+      });
+
+      if (!left) {
+        return res.status(409).json({
+          success: false,
+          message: "Project membership changed; refresh and try again",
+        });
+      }
+
+      try {
+        await removeUserFromProjectRoom(project._id, userId);
+      } catch (socketError) {
+        console.error("PROJECT ROOM REVOCATION FAILED:", socketError?.message || socketError);
+      }
 
       await createActivity({
-        project:
-          project._id,
-        user:
-          req.user._id,
-        type:
-          "member_removed",
+        project: project._id,
+        user: req.user._id,
+        type: "member_removed",
         message: `${req.user.name} left the project`,
       });
 
       return res.status(200).json({
         success: true,
-        message:
-          "You left the project successfully",
+        message: "You left the project successfully",
       });
     } catch (error) {
-      console.error(
-        "LEAVE PROJECT ERROR:",
-        error
-      );
-
+      console.error("LEAVE PROJECT ERROR:", error);
       return res.status(500).json({
         success: false,
-        message:
-          "Unable to leave project",
+        message: "Unable to leave project",
       });
+    } finally {
+      if (session) await session.endSession();
     }
   };
-
-/*
-===========================================================
-SEARCH DEVELOPERS
-
-Bounded search:
-- max 20 results
-- no email exposure
-- escaped regex input
-===========================================================
-*/
-
-const escapeRegex = (
-  value
-) => {
-  return value.replace(
-    /[.*+?^${}()|[\]\\]/g,
-    "\\$&"
-  );
-};
 
 export const searchDevelopers =
   async (req, res) => {
@@ -3231,11 +2713,15 @@ export const getGitHubRepositoryDetails =
         });
       }
 
-      const owner =
-        repository.owner;
+      const owner = repository.owner;
+      const repo = repository.repo.replace(/\.git$/i, "");
 
-      const repo =
-        repository.repo;
+      if (!isValidGitHubRepositoryParts(owner, repo)) {
+        return res.status(409).json({
+          success: false,
+          message: "The connected repository metadata is invalid. Reconnect the repository.",
+        });
+      }
 
       const githubResponse =
         await axios.get(
@@ -3247,10 +2733,11 @@ export const getGitHubRepositoryDetails =
           {
             timeout: 10000,
             headers: {
-              Accept:
-                "application/vnd.github+json",
-              "User-Agent":
-                "DevConnect",
+              Accept: "application/vnd.github+json",
+              "User-Agent": "DevConnect",
+              ...(process.env.GITHUB_TOKEN
+                ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }
+                : {}),
             },
           }
         );

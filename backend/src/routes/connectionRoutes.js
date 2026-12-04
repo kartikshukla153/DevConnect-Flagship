@@ -1,6 +1,7 @@
 import express from "express";
 
 import authMiddleware from "../middleware/authMiddleware.js";
+import { writeRateLimiter } from "../middleware/rateLimiter.js";
 
 import {
   sendConnectionRequest,
@@ -23,6 +24,7 @@ const router = express.Router();
 router.post(
   "/request/:userId",
   authMiddleware,
+  writeRateLimiter,
   sendConnectionRequest
 );
 

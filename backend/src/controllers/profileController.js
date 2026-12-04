@@ -1,7 +1,8 @@
 
 import mongoose from "mongoose";
 
-import Profile from "../models/Profile.js";
+import Profile from "../models/profile.js";
+import { normalizeExternalUrl, validateProfileFields } from "../utils/profileValidation.js";
 import User from "../models/User.js";
 
 /* ============================================================
@@ -14,12 +15,14 @@ const escapeRegex = (value = "") =>
 const normalizeString = (value) =>
   typeof value === "string" ? value.trim() : "";
 
+
+
 const getPagination = (req) => {
   const pageValue = Number(req.query.page);
   const limitValue = Number(req.query.limit);
 
   const page = Number.isFinite(pageValue)
-    ? Math.max(Math.floor(pageValue), 1)
+    ? Math.min(Math.max(Math.floor(pageValue), 1), 1_000)
     : 1;
 
   const limit = Number.isFinite(limitValue)
@@ -79,6 +82,41 @@ export const createOrUpdateProfile = async (req, res) => {
     } = req.body;
 
     const submittedAvailability = normalizeString(availability);
+    const normalizedUsername = normalizeString(username);
+    const normalizedHeadline = normalizeString(headline);
+    const normalizedBio = normalizeString(bio);
+    const normalizedSkills = Array.isArray(skills)
+      ? skills.map(normalizeString).filter(Boolean)
+      : [];
+    const normalizedLocation = normalizeString(location);
+    const normalizedSocialLinks = {
+      github: normalizeExternalUrl(github),
+      linkedin: normalizeExternalUrl(linkedin),
+      portfolio: normalizeExternalUrl(portfolio),
+      twitter: normalizeExternalUrl(twitter),
+    };
+
+    const profileValidation = validateProfileFields({
+      username: normalizedUsername,
+      headline: normalizedHeadline,
+      bio: normalizedBio,
+      skills: normalizedSkills,
+      location: normalizedLocation,
+    });
+
+    if (!profileValidation.valid) {
+      return res.status(400).json({
+        success: false,
+        message: profileValidation.message,
+      });
+    }
+
+    if (Object.values(normalizedSocialLinks).some((url) => url === null)) {
+      return res.status(400).json({
+        success: false,
+        message: "Social links must be valid HTTP or HTTPS URLs under 500 characters",
+      });
+    }
 
     const validAvailabilityValues = [
       "Open to Work",
@@ -99,19 +137,12 @@ export const createOrUpdateProfile = async (req, res) => {
 
     const profileData = {
       user: req.user._id,
-      username: normalizeString(username),
-      headline: normalizeString(headline),
-      bio: normalizeString(bio),
-      skills: Array.isArray(skills)
-        ? skills.map(normalizeString).filter(Boolean)
-        : [],
-      location: normalizeString(location),
-      socialLinks: {
-        github: normalizeString(github),
-        linkedin: normalizeString(linkedin),
-        portfolio: normalizeString(portfolio),
-        twitter: normalizeString(twitter),
-      },
+      username: normalizedUsername,
+      headline: normalizedHeadline,
+      bio: normalizedBio,
+      skills: normalizedSkills,
+      location: normalizedLocation,
+      socialLinks: normalizedSocialLinks,
     };
 
     let profile = await Profile.findOne({
@@ -165,9 +196,12 @@ export const createOrUpdateProfile = async (req, res) => {
     }
 
     if (error.code === 11000) {
+      const duplicateField = Object.keys(error.keyPattern || {})[0];
       return res.status(409).json({
         success: false,
-        message: "That username is already in use",
+        message: duplicateField === "user"
+          ? "A profile already exists for this account. Refresh and try again."
+          : "That username is already in use.",
       });
     }
 
@@ -253,7 +287,7 @@ export const getUserProfile = async (req, res) => {
       user: userId,
     }).populate(
       "user",
-      "name email profilePicture lastSeen isOnline"
+      "name profilePicture lastSeen isOnline"
     );
 
     if (profile) {
@@ -265,7 +299,7 @@ export const getUserProfile = async (req, res) => {
     }
 
     const user = await User.findById(userId).select(
-      "name email profilePicture bio skills github linkedin location experience lastSeen isOnline createdAt"
+      "name profilePicture bio skills github linkedin location experience lastSeen isOnline createdAt"
     );
 
     if (!user) {
@@ -346,9 +380,9 @@ export const searchProfilesBySkill = async (req, res) => {
 
     const { page, limit, skip } = getPagination(req);
 
-    const searchText = normalizeString(query || skill || name);
-    const locationText = normalizeString(location);
-    const availabilityText = normalizeString(availability);
+    const searchText = normalizeString(query || skill || name).slice(0, 100);
+    const locationText = normalizeString(location).slice(0, 100);
+    const availabilityText = normalizeString(availability).slice(0, 50);
 
     const filter = {};
 

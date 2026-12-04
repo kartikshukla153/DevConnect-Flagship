@@ -71,6 +71,9 @@ const taskCommentSchema =
     }
   );
 
+// Supports bounded, chronological task discussion queries.
+taskCommentSchema.index({ task: 1, createdAt: -1, _id: -1 });
+
 export default mongoose.model(
   "TaskComment",
   taskCommentSchema

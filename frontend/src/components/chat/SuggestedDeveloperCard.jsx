@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../../config/api.js";
 import axios from "axios";
 
 function SuggestedDeveloperCard({
@@ -9,7 +10,7 @@ function SuggestedDeveloperCard({
   const createConversation = async () => {
     try {
       const res = await axios.post(
-        `http://localhost:5000/api/conversations/${developer._id}`,
+        `${API_BASE_URL}/conversations/${developer._id}`,
         {},
         {
           headers: {
@@ -33,7 +34,7 @@ function SuggestedDeveloperCard({
         </h3>
 
         <p className="text-sm text-gray-400">
-          {developer.email}
+          {developer.username ? `@${developer.username}` : "Developer"}
         </p>
       </div>
 

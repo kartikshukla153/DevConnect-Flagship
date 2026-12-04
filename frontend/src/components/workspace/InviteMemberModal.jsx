@@ -1,8 +1,9 @@
+import { API_BASE_URL } from "../../config/api.js";
 import { useEffect, useState } from "react";
 import axios from "axios";
 import { X, Search, UserPlus } from "lucide-react";
 
-const API = (import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/$/, "");
+const API = API_BASE_URL;
 
 function InviteMemberModal({
   open,
@@ -119,7 +120,7 @@ function InviteMemberModal({
                 Loading...
               </p>
             )}
-   
+
             {!loading &&
               developers.map((user) => (
                 <div
@@ -142,14 +143,7 @@ function InviteMemberModal({
                         {user.name}
 
                       </h3>
-
-                      <p className="text-sm text-gray-500">
-
-                        {user.email}
-
-                      </p>
-
-                    </div>
+</div>
 
                   </div>
 

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { API_BASE_URL } from "../config/api.js";
+import { useCallback, useEffect, useState } from "react";
 import axios from "axios";
 
 function StatusButton({ userId }) {
@@ -6,14 +7,10 @@ function StatusButton({ userId }) {
 
   const token = localStorage.getItem("token");
 
-  useEffect(() => {
-    fetchStatus();
-  }, [userId]);
-
-  const fetchStatus = async () => {
+  const fetchStatus = useCallback(async () => {
     try {
       const res = await axios.get(
-        `http://localhost:5000/api/connections/status/${userId}`,
+        `${API_BASE_URL}/connections/status/${userId}`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -25,12 +22,16 @@ function StatusButton({ userId }) {
     } catch (err) {
       console.log(err.response?.data || err.message);
     }
-  };
+  }, [token, userId]);
+
+  useEffect(() => {
+    void fetchStatus();
+  }, [fetchStatus]);
 
   const sendRequest = async () => {
     try {
       await axios.post(
-        `http://localhost:5000/api/connections/request/${userId}`,
+        `${API_BASE_URL}/connections/request/${userId}`,
         {},
         {
           headers: {

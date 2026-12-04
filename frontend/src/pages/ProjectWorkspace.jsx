@@ -15,12 +15,13 @@ import InviteMemberModal from "../components/workspace/InviteMemberModal";
 import EditProjectModal from "../components/workspace/EditProjectModal";
 import ActivityFeed from "../components/workspace/ActivityFeed";
 import GitHubRepositoryCard from "../components/workspace/GitHubRepositoryCard";
+import TeamMembersPanel from "../components/workspace/TeamMembersPanel";
 import { connectProjectSocket } from "../socket/projectSocket";
 
 function ProjectWorkspace() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, token } = useAuth();
 
   const [project, setProject] = useState(null);
   const [tasks, setTasks] = useState([]);
@@ -227,9 +228,9 @@ function ProjectWorkspace() {
    * -------------------------------------------------------
    */
   useEffect(() => {
-    if (!user?.id || !id) return;
+    if (!user?.id || !token || !id) return;
 
-    const socket = connectProjectSocket(user.id);
+    const socket = connectProjectSocket(token);
 
     if (!socket) return;
 
@@ -423,7 +424,7 @@ function ProjectWorkspace() {
 
       taskEventVersionRef.current.clear();
     };
-  }, [id, user?.id, loadWorkspace]);
+  }, [id, user?.id, token, loadWorkspace]);
 
   /*
    * -------------------------------------------------------
@@ -966,6 +967,13 @@ function ProjectWorkspace() {
                   )
                 }
                 onOpenAI={handleOpenAI}
+              />
+
+              <TeamMembersPanel
+                project={project}
+                reloadWorkspace={() =>
+                  loadWorkspace({ silent: true })
+                }
               />
 
               <GitHubRepositoryCard

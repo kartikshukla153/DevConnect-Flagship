@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../config/api.js";
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { Link, useParams } from "react-router-dom";
@@ -25,15 +26,7 @@ import {
   Zap,
 } from "lucide-react";
 
-function getApiBase() {
-  const configured = import.meta.env.VITE_API_URL?.trim();
-  const fallback = "http://localhost:5000/api";
-  let base = (configured || fallback).replace(/\/+$/, "");
-  if (!base.endsWith("/api")) base = `${base}/api`;
-  return base;
-}
-
-const API = getApiBase();
+const API = API_BASE_URL;
 
 function getToken() {
   return (
@@ -804,11 +797,6 @@ function ProjectDetails() {
                       {owner.name || "Unknown developer"}
                     </p>
 
-                    {owner.email && (
-                      <p className="mt-1 truncate text-[11px] text-gray-600">
-                        {owner.email}
-                      </p>
-                    )}
                   </div>
                 </div>
               ) : (
@@ -1042,11 +1030,6 @@ function ProjectDetails() {
                           {user?.name || "Developer"}
                         </p>
 
-                        {user?.email && (
-                          <p className="mt-1 truncate text-[10px] text-gray-600">
-                            {user.email}
-                          </p>
-                        )}
                       </div>
                     </div>
 

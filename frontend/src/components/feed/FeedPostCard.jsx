@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
-  CheckCircle2,
   Clock3,
   Copy,
   Globe2,

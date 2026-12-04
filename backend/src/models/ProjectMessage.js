@@ -25,6 +25,9 @@ const projectMessageSchema = new mongoose.Schema(
   }
 );
 
+// Supports bounded, stable chronological pagination per project.
+projectMessageSchema.index({ project: 1, createdAt: -1, _id: -1 });
+
 const ProjectMessage = mongoose.model(
   "ProjectMessage",
   projectMessageSchema

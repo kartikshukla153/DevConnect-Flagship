@@ -21,6 +21,7 @@ function ChatSearch({
 
         <input
           value={search}
+          maxLength={100}
           onChange={(e) =>
             setSearch(e.target.value)
           }

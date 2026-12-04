@@ -114,7 +114,7 @@ ${message}
     const response = await axios.post(
       "https://openrouter.ai/api/v1/chat/completions",
       {
-        model: "qwen/qwen3-coder",
+        model: process.env.OPENROUTER_MODEL || "qwen/qwen3-coder",
         messages: [
           {
             role: "system",

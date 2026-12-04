@@ -1,31 +1,32 @@
-import { createContext, useEffect, useState } from "react";
+import { createContext, useCallback, useEffect, useState } from "react";
 import { jwtDecode } from "jwt-decode";
-import {
-  connectSocket,
-  disconnectSocket,
-} from "../socket/socket";
+import { disconnectSocket } from "../socket/socket";
 
 export const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
-  const [token, setToken] = useState(
-    localStorage.getItem("token")
-  );
-
+  const [token, setToken] = useState(() => localStorage.getItem("token"));
   const [user, setUser] = useState(null);
-
   const [loading, setLoading] = useState(true);
 
+  const logout = useCallback(() => {
+    disconnectSocket();
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    setToken(null);
+    setUser(null);
+    setLoading(false);
+  }, []);
+
   useEffect(() => {
+    setLoading(true);
+
     if (!token) {
       disconnectSocket();
-
       localStorage.removeItem("token");
-
+      localStorage.removeItem("user");
       setUser(null);
-
       setLoading(false);
-
       return;
     }
 
@@ -33,39 +34,33 @@ export const AuthProvider = ({ children }) => {
 
     try {
       const decoded = jwtDecode(token);
+      const expiresAt = Number(decoded?.exp) * 1000;
 
-      console.log("JWT:", decoded);
+      if (
+        !decoded?.id ||
+        !Number.isFinite(expiresAt) ||
+        expiresAt <= Date.now()
+      ) {
+        logout();
+        return;
+      }
 
       setUser(decoded);
-
-      
-    } catch (err) {
-      console.error(err);
-
-      disconnectSocket();
-
-      localStorage.removeItem("token");
-
-      setToken(null);
-
-      setUser(null);
+      const expiryTimer = window.setTimeout(
+        logout,
+        expiresAt - Date.now()
+      );
+      setLoading(false);
+      return () => window.clearTimeout(expiryTimer);
+    } catch {
+      logout();
     }
-
-    setLoading(false);
-  }, [token]);
+  }, [token, logout]);
 
   const login = (jwt) => {
-    setToken(jwt);
-  };
-
-  const logout = () => {
-    disconnectSocket();
-
-    localStorage.removeItem("token");
-
-    setToken(null);
-
+    setLoading(true);
     setUser(null);
+    setToken(jwt);
   };
 
   return (
@@ -77,7 +72,7 @@ export const AuthProvider = ({ children }) => {
         login,
         logout,
         loading,
-        isAuthenticated: !!token,
+        isAuthenticated: Boolean(token && user),
       }}
     >
       {children}

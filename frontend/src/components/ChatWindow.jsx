@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../config/api.js";
 import {
   useCallback,
   useEffect,
@@ -26,7 +27,7 @@ import MessageList from "./chat/MessageList";
 import MessageInput from "./chat/MessageInput";
 import TypingIndicator from "./chat/TypingIndicator";
 
-const API = "http://localhost:5000/api";
+const API = API_BASE_URL;
 
 function getUserId(user) {
   return user?.id || user?._id || null;
@@ -84,11 +85,19 @@ function ChatWindow({ conversation }) {
   const messagesContainerRef = useRef(null);
   const autoScrollRef = useRef(true);
   const messagesRef = useRef([]);
+  const activeConversationRef = useRef(conversationId);
+  const fetchSequenceRef = useRef(0);
 
   const [dragging, setDragging] = useState(false);
   const [messages, setMessages] = useState([]);
   const [loadingMessages, setLoadingMessages] =
     useState(true);
+  const [hasMoreMessages, setHasMoreMessages] = useState(false);
+  const [nextMessageCursor, setNextMessageCursor] = useState(null);
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
+  const [searchResults, setSearchResults] = useState(null);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState("");
   const [text, setText] = useState("");
   const [typing, setTyping] = useState(false);
   const [replyingTo, setReplyingTo] =
@@ -120,6 +129,10 @@ function ChatWindow({ conversation }) {
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
+
+  useEffect(() => {
+    activeConversationRef.current = conversationId;
+  }, [conversationId]);
 
   const replaceMessage = useCallback(
     (updatedMessage) => {
@@ -200,8 +213,11 @@ function ChatWindow({ conversation }) {
 
   const fetchMessages = useCallback(
     async () => {
+      const requestId = ++fetchSequenceRef.current;
       if (!conversationId || !token) {
         setMessages([]);
+        setHasMoreMessages(false);
+        setNextMessageCursor(null);
         setLoadingMessages(false);
         return;
       }
@@ -211,6 +227,11 @@ function ChatWindow({ conversation }) {
         setLoadError("");
         setActionError("");
         setSearch("");
+        setSearchResults(null);
+        setSearchError("");
+        setHasMoreMessages(false);
+        setNextMessageCursor(null);
+        setLoadingOlderMessages(false);
         setTyping(false);
         setReplyingTo(null);
         setNewMessagesWhileAway(0);
@@ -220,18 +241,22 @@ function ChatWindow({ conversation }) {
         const res = await axios.get(
           `${API}/messages/${conversationId}`,
           {
+            params: { limit: 50 },
             headers: {
               Authorization: `Bearer ${token}`,
             },
           }
         );
 
-        const nextMessages =
-          res.data?.messages || [];
+        if (requestId !== fetchSequenceRef.current) return;
 
+        const nextMessages = res.data?.messages || [];
         setMessages(nextMessages);
+        setHasMoreMessages(Boolean(res.data?.hasMore));
+        setNextMessageCursor(res.data?.nextCursor || null);
 
         await markConversationRead();
+        if (requestId !== fetchSequenceRef.current) return;
 
         requestAnimationFrame(() => {
           requestAnimationFrame(() => {
@@ -239,6 +264,8 @@ function ChatWindow({ conversation }) {
           });
         });
       } catch (error) {
+        if (requestId !== fetchSequenceRef.current) return;
+
         console.error(
           "FETCH MESSAGES ERROR:",
           error.response?.data ||
@@ -251,7 +278,9 @@ function ChatWindow({ conversation }) {
         );
         setMessages([]);
       } finally {
-        setLoadingMessages(false);
+        if (requestId === fetchSequenceRef.current) {
+          setLoadingMessages(false);
+        }
       }
     },
     [
@@ -265,6 +294,120 @@ function ChatWindow({ conversation }) {
   useEffect(() => {
     fetchMessages();
   }, [fetchMessages]);
+
+  const loadOlderMessages = useCallback(async () => {
+    if (
+      !conversationId ||
+      !token ||
+      !hasMoreMessages ||
+      !nextMessageCursor ||
+      loadingOlderMessages
+    ) return;
+
+    const container = messagesContainerRef.current;
+    const previousHeight = container?.scrollHeight || 0;
+    const previousTop = container?.scrollTop || 0;
+
+    try {
+      setLoadingOlderMessages(true);
+      const res = await axios.get(
+        `${API}/messages/${conversationId}`,
+        {
+          params: {
+            limit: 50,
+            before: nextMessageCursor,
+          },
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (activeConversationRef.current !== conversationId) return;
+
+      const olderMessages = res.data?.messages || [];
+      setMessages((current) => {
+        const existingIds = new Set(current.map((message) => String(message._id)));
+        const uniqueOlder = olderMessages.filter(
+          (message) => !existingIds.has(String(message._id))
+        );
+        return [...uniqueOlder, ...current];
+      });
+      setHasMoreMessages(Boolean(res.data?.hasMore));
+      setNextMessageCursor(res.data?.nextCursor || null);
+
+      requestAnimationFrame(() => {
+        if (container) {
+          container.scrollTop = container.scrollHeight - previousHeight + previousTop;
+        }
+      });
+    } catch (error) {
+      if (activeConversationRef.current === conversationId) {
+        setActionError(
+          error.response?.data?.message ||
+            "Unable to load older messages right now."
+        );
+      }
+    } finally {
+      setLoadingOlderMessages(false);
+    }
+  }, [
+    conversationId,
+    token,
+    hasMoreMessages,
+    nextMessageCursor,
+    loadingOlderMessages,
+  ]);
+
+  useEffect(() => {
+    const query = search.trim();
+    if (!query) {
+      setSearchResults(null);
+      setSearchError("");
+      setSearchLoading(false);
+      return undefined;
+    }
+
+    if (!conversationId || !token) return undefined;
+
+    const controller = new AbortController();
+    setSearchLoading(true);
+    setSearchError("");
+
+    const timeoutId = window.setTimeout(async () => {
+      try {
+        const res = await axios.get(
+          `${API}/messages/search/${conversationId}`,
+          {
+            params: { q: query },
+            headers: { Authorization: `Bearer ${token}` },
+            signal: controller.signal,
+          }
+        );
+
+        if (!controller.signal.aborted) {
+          setSearchResults(res.data?.messages || []);
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setSearchResults([]);
+          setSearchError(
+            error.response?.data?.message ||
+              "Unable to search this conversation."
+          );
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setSearchLoading(false);
+        }
+      }
+    }, 250);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [search, conversationId, token]);
 
   useEffect(() => {
     const container =
@@ -607,41 +750,36 @@ function ChatWindow({ conversation }) {
       setUploading(true);
       setUploadProgress(0);
 
-      const formData = new FormData();
-
-      formData.append("text", trimmedText);
-
-      if (replyingTo?._id) {
-        formData.append(
-          "replyTo",
-          replyingTo._id
-        );
-      }
+      let payload = {
+        text: trimmedText,
+        ...(replyingTo?._id ? { replyTo: replyingTo._id } : {}),
+      };
 
       if (selectedFile) {
-        formData.append(
-          "attachment",
-          selectedFile
-        );
+        const formData = new FormData();
+        formData.append("text", trimmedText);
+        if (replyingTo?._id) {
+          formData.append("replyTo", replyingTo._id);
+        }
+        formData.append("attachment", selectedFile);
+        payload = formData;
       }
 
       const res = await axios.post(
         `${API}/messages/${conversationId}`,
-        formData,
+        payload,
         {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-          onUploadProgress: (
-            progressEvent
-          ) => {
-            const percent = Math.round(
-              (progressEvent.loaded * 100) /
-                (progressEvent.total || 1)
-            );
-
-            setUploadProgress(percent);
-          },
+          onUploadProgress: selectedFile
+            ? (progressEvent) => {
+                const percent = Math.round(
+                  (progressEvent.loaded * 100) / (progressEvent.total || 1)
+                );
+                setUploadProgress(percent);
+              }
+            : undefined,
         }
       );
 
@@ -926,24 +1064,10 @@ function ChatWindow({ conversation }) {
   };
 
   const filteredMessages = useMemo(() => {
-    const query = search
-      .trim()
-      .toLowerCase();
-
-    if (!query) {
-      return messages;
-    }
-
-    return messages.filter(
-      (message) =>
-        message.text
-          ?.toLowerCase()
-          .includes(query) ||
-        message.attachment?.originalName
-          ?.toLowerCase()
-          .includes(query)
-    );
-  }, [messages, search]);
+    return search.trim()
+      ? (searchResults || [])
+      : messages;
+  }, [messages, search, searchResults]);
 
   const attachmentCount = useMemo(
     () =>
@@ -1042,6 +1166,23 @@ function ChatWindow({ conversation }) {
           event.dataTransfer.files?.[0];
 
         if (file) {
+          const supportedTypes = new Set([
+            "image/jpeg",
+            "image/png",
+            "image/gif",
+            "image/webp",
+          ]);
+
+          if (!supportedTypes.has(file.type)) {
+            setActionError("Only JPG, PNG, GIF and WebP images can be attached.");
+            return;
+          }
+
+          if (file.size > 5 * 1024 * 1024) {
+            setActionError("Images must be 5 MB or smaller.");
+            return;
+          }
+
           setSelectedFile(file);
           setActionError("");
         }
@@ -1294,6 +1435,14 @@ function ChatWindow({ conversation }) {
               </button>
             </div>
           </div>
+        ) : search.trim() && searchLoading ? (
+          <div className="flex min-h-full items-center justify-center text-sm text-slate-400">
+            Searching conversation…
+          </div>
+        ) : search.trim() && searchError ? (
+          <div className="flex min-h-full items-center justify-center text-sm text-rose-300">
+            {searchError}
+          </div>
         ) : filteredMessages.length === 0 ? (
           <div className="flex min-h-full items-center justify-center">
             <div className="max-w-sm text-center">
@@ -1316,6 +1465,18 @@ function ChatWindow({ conversation }) {
           </div>
         ) : (
           <>
+            {!search.trim() && hasMoreMessages && (
+              <div className="mb-5 flex justify-center">
+                <button
+                  type="button"
+                  onClick={loadOlderMessages}
+                  disabled={loadingOlderMessages}
+                  className="rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-xs font-semibold text-slate-300 transition hover:border-cyan-400/30 hover:bg-cyan-400/10 hover:text-cyan-200 disabled:cursor-wait disabled:opacity-60"
+                >
+                  {loadingOlderMessages ? "Loading older messages…" : "Load older messages"}
+                </button>
+              </div>
+            )}
             <MessageList
               messages={filteredMessages}
               currentUser={currentUser}
@@ -1418,6 +1579,7 @@ function ChatWindow({ conversation }) {
           setReplyingTo={setReplyingTo}
           selectedFile={selectedFile}
           setSelectedFile={setSelectedFile}
+          setActionError={setActionError}
         />
       </div>
     </div>

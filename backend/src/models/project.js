@@ -154,6 +154,13 @@ const projectSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+// Supports public discovery, owner dashboards and membership authorization.
+projectSchema.index({ title: "text", description: "text", overview: "text", techStack: "text" });
+projectSchema.index({ status: 1, createdAt: -1, _id: -1 });
+projectSchema.index({ createdAt: -1, _id: -1 });
+projectSchema.index({ creator: 1, createdAt: -1 });
+projectSchema.index({ "members.user": 1 });
+
 const Project =
   mongoose.models.Project ||
   mongoose.model("Project", projectSchema);

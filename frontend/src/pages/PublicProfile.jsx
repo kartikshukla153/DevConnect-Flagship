@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../config/api.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Link, useParams } from "react-router-dom";
@@ -38,11 +39,7 @@ import useOnlineUsers from "../hooks/useOnlineUsers";
 
 import formatLastSeen from "../utils/formatLastSeen";
 
-const API = (
-
-  import.meta.env.VITE_API_URL || "http://localhost:5000/api"
-
-).replace(/\/$/, "");
+const API = API_BASE_URL;
 
 function PublicProfile() {
 

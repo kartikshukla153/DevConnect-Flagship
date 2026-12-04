@@ -1,30 +1,21 @@
 import { io } from "socket.io-client";
+import { SOCKET_URL } from "../config/api.js";
 
 let socket = null;
 
 function getSocketUrl() {
-  const configured = import.meta.env.VITE_SOCKET_URL;
-
-  if (configured) {
-    return configured.replace(/\/$/, "");
-  }
-
-  const apiUrl = (
-    import.meta.env.VITE_API_URL || "http://localhost:5000/api"
-  ).replace(/\/$/, "");
-
-  return apiUrl.replace(/\/api$/, "");
+  return SOCKET_URL;
 }
 
-export const connectSocket = (userId) => {
-  if (!userId) return null;
+export const connectSocket = (token) => {
+  if (!token) return null;
 
   if (socket) {
-    const existingUserId = socket.io?.opts?.query?.userId;
+    const existingToken = socket.auth?.token;
 
     if (
       socket.connected &&
-      String(existingUserId) === String(userId)
+      existingToken === token
     ) {
       return socket;
     }
@@ -35,7 +26,7 @@ export const connectSocket = (userId) => {
 
   socket = io(getSocketUrl(), {
     transports: ["websocket"],
-    query: { userId },
+    auth: { token },
     reconnection: true,
     reconnectionAttempts: Infinity,
     reconnectionDelay: 1000,

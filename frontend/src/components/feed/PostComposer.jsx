@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Braces, Check, Code2, Image as ImageIcon, Paperclip, Send, Smile, X } from "lucide-react";
+import { Check, Code2, Image as ImageIcon, Send, Smile, X } from "lucide-react";
 
 const MAX_TEXT = 5000;
 const MAX_IMAGE = 5 * 1024 * 1024;
@@ -23,7 +23,8 @@ export default function PostComposer({ onCreatePost, creating = false }) {
   function selectFile(file) {
     setError("");
     if (!file) return;
-    if (!file.type.startsWith("image/")) { setError("Please choose an image file."); return; }
+    const supportedTypes = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
+    if (!supportedTypes.has(file.type)) { setError("Choose a JPG, PNG, GIF or WebP image."); return; }
     if (file.size > MAX_IMAGE) { setError("Image must be 5 MB or smaller."); return; }
     if (preview) URL.revokeObjectURL(preview);
     setSelectedFile(file);
@@ -52,10 +53,14 @@ export default function PostComposer({ onCreatePost, creating = false }) {
     if (text.length > MAX_TEXT) return;
     setError("");
     try {
-      const form = new FormData();
-      form.append("content", text);
-      if (selectedFile) form.append("image", selectedFile);
-      await onCreatePost?.(form, { content: text, image: selectedFile, codeMode });
+      let payload = { content: text, codeMode };
+      if (selectedFile) {
+        const form = new FormData();
+        form.append("content", text);
+        form.append("image", selectedFile);
+        payload = form;
+      }
+      await onCreatePost?.(payload, { content: text, image: selectedFile, codeMode });
       setContent("");
       clearFile();
       setShowEmoji(false);
@@ -85,7 +90,7 @@ export default function PostComposer({ onCreatePost, creating = false }) {
 
       <div className="relative flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.055] px-5 py-3 sm:px-6">
         <div className="flex flex-wrap items-center gap-1.5">
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => selectFile(e.target.files?.[0])} />
+          <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/gif,image/webp" className="hidden" onChange={(e) => selectFile(e.target.files?.[0])} />
           <button type="button" onClick={() => fileRef.current?.click()} className="inline-flex h-9 items-center gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 text-[10px] font-semibold text-slate-400 hover:border-cyan-400/15 hover:text-cyan-300"><ImageIcon size={14} /> Image</button>
           <button type="button" onClick={() => setCodeMode((v) => !v)} className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-[10px] font-semibold ${codeMode ? "border-cyan-400/20 bg-cyan-400/[0.07] text-cyan-300" : "border-white/[0.06] bg-white/[0.02] text-slate-400 hover:text-cyan-300"}`}><Code2 size={14} /> Code</button>
           <button type="button" onClick={() => setShowEmoji((v) => !v)} className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-[10px] font-semibold ${showEmoji ? "border-cyan-400/20 bg-cyan-400/[0.07] text-cyan-300" : "border-white/[0.06] bg-white/[0.02] text-slate-400 hover:text-cyan-300"}`}><Smile size={14} /> Emoji</button>

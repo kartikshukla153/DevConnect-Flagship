@@ -1,9 +1,10 @@
+import { API_BASE_URL } from "../../config/api.js";
 import { useEffect, useState } from "react";
 import axios from "axios";
 import { connectRepository } from "../../api/github";
 
 
-const API = (import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/$/, "");
+const API = API_BASE_URL;
 
 function EditProjectModal({
   open,

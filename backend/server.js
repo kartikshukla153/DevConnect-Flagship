@@ -1,5 +1,4 @@
-import dotenv from "dotenv";
-dotenv.config();
+import "dotenv/config";
 
 import http from "http";
 import mongoose from "mongoose";
@@ -11,82 +10,72 @@ import { initializeSocket } from "./src/socket/socket.js";
 
 validateEnvironment();
 
-const PORT = process.env.PORT || 5000;
-
+const PORT = Number(process.env.PORT) || 5000;
 const server = http.createServer(app);
 
+let socketServer = null;
 let isShuttingDown = false;
 
 const startServer = async () => {
   try {
-    // Connect to MongoDB using the centralized database configuration.
     await connectDB();
-
-    // Initialize Socket.IO only after the database is ready.
-    initializeSocket(server);
+    socketServer = initializeSocket(server);
 
     server.listen(PORT, () => {
-      console.log(`🚀 Server running on port ${PORT}`);
+      console.log(`DevConnect API listening on port ${PORT}`);
     });
   } catch (error) {
-    console.error("❌ Backend startup failed:");
-    console.error(error?.message || error);
-
-    // Give the error enough time to flush to the terminal.
+    console.error("Backend startup failed:", error?.message || error);
+    await mongoose.disconnect().catch(() => {});
     process.exitCode = 1;
   }
 };
 
 const shutdown = async (signal) => {
   if (isShuttingDown) return;
-
   isShuttingDown = true;
 
   console.log(`${signal} received. Shutting down gracefully...`);
 
-  server.close(async () => {
-    try {
-      if (
-        mongoose.connection.readyState === 1 ||
-        mongoose.connection.readyState === 2
-      ) {
-        await mongoose.connection.close();
-        console.log("MongoDB connection closed");
-      }
-
-      process.exit(0);
-    } catch (error) {
-      console.error(
-        "Error while closing MongoDB connection:",
-        error?.message || error
-      );
-
-      process.exit(1);
-    }
-  });
-
-  // Don't hang forever during shutdown.
-  setTimeout(() => {
+  const forceExitTimer = setTimeout(() => {
     console.error("Forced shutdown after timeout.");
     process.exit(1);
-  }, 10000).unref();
+  }, 10_000);
+  forceExitTimer.unref();
+
+  try {
+    if (socketServer) {
+      // Socket.IO closes active sockets and the underlying HTTP server.
+      await new Promise((resolve) => socketServer.close(resolve));
+      socketServer = null;
+    } else if (server.listening) {
+      await new Promise((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      });
+    }
+
+    await mongoose.disconnect();
+    clearTimeout(forceExitTimer);
+    console.log("DevConnect shutdown complete.");
+    process.exitCode = 0;
+  } catch (error) {
+    clearTimeout(forceExitTimer);
+    console.error("Graceful shutdown failed:", error?.message || error);
+    process.exitCode = 1;
+  }
 };
 
 process.on("uncaughtException", (error) => {
-  console.error("UNCAUGHT EXCEPTION");
-  console.error(error);
-
+  console.error("UNCAUGHT EXCEPTION:", error);
   process.exit(1);
 });
 
 process.on("unhandledRejection", (error) => {
-  console.error("UNHANDLED REJECTION");
-  console.error(error);
-
+  console.error("UNHANDLED REJECTION:", error);
   process.exit(1);
 });
 
-process.on("SIGINT", () => shutdown("SIGINT"));
-process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
 
 startServer();

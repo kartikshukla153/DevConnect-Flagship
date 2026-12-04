@@ -102,8 +102,14 @@ ${JSON.stringify({
 
     const generatedAt = new Date();
 
-    await Project.updateOne(
-      { _id: project._id },
+    const updateResult = await Project.updateOne(
+      {
+        _id: project._id,
+        $or: [
+          { creator: userId },
+          { "members.user": userId },
+        ],
+      },
       {
         $set: {
           aiDocumentation: {
@@ -113,6 +119,13 @@ ${JSON.stringify({
         },
       }
     );
+
+    if (updateResult.matchedCount !== 1) {
+      return res.status(404).json({
+        success: false,
+        message: "Project not found or access was revoked.",
+      });
+    }
 
     return res.status(200).json({
       success: true,

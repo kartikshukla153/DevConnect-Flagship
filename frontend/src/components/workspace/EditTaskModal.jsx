@@ -1,8 +1,9 @@
+import { API_BASE_URL } from "../../config/api.js";
 import { useEffect, useState } from "react";
 import axios from "axios";
 import { Trash2, X } from "lucide-react";
 
-const API = "http://localhost:5000/api/tasks";
+const API = `${API_BASE_URL}/tasks`;
 
 function EditTaskModal({
   open,

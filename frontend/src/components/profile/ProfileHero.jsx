@@ -2,7 +2,6 @@ import {
   BriefcaseBusiness,
   CheckCircle2,
   Edit3,
-  ExternalLink,
   Globe,
   MapPin,
   Plus,

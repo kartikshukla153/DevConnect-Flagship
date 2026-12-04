@@ -41,7 +41,11 @@ export function CommandPaletteProvider({ children }) {
 
   useEffect(() => {
     const handleKeyDown = (event) => {
-      const key = event.key.toLowerCase();
+      if (typeof event.key !== "string") return;
+
+if (typeof event.key !== "string") return;
+
+const key = event.key.toLowerCase();
 
       if ((event.ctrlKey || event.metaKey) && key === "k") {
         event.preventDefault();

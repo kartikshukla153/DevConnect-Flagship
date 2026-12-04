@@ -1,4 +1,5 @@
   import express from "express";
+import mongoose from "mongoose";
 import cors from "cors";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -27,10 +28,43 @@ import taskCommentRoutes from "./routes/taskComment.routes.js";
 import repositoryRoutes from "./routes/repositoryRoutes.js";
 import { notFound, errorHandler } from "./middleware/errorHandler.js";
 import { generalRateLimiter } from "./middleware/rateLimiter.js";
+import { securityHeaders } from "./middleware/securityHeaders.js";
 
 
 
 const app = express();
+
+app.disable("x-powered-by");
+
+// Configure this only when the application is behind a known reverse proxy.
+// For a single trusted proxy hop, set TRUST_PROXY=1 in the deployment environment.
+const trustProxySetting = process.env.TRUST_PROXY;
+if (trustProxySetting) {
+  const hopCount = Number(trustProxySetting);
+  app.set(
+    "trust proxy",
+    Number.isInteger(hopCount) && hopCount >= 0
+      ? hopCount
+      : trustProxySetting.split(",").map((value) => value.trim()).filter(Boolean)
+  );
+}
+
+app.use(securityHeaders);
+
+// Liveness means the process is running. Readiness additionally requires
+// an active MongoDB connection before the instance receives application traffic.
+app.get("/health/live", (req, res) => {
+  res.status(200).json({ status: "ok" });
+});
+
+app.get("/health/ready", (req, res) => {
+  const ready = mongoose.connection.readyState === 1;
+
+  res.status(ready ? 200 : 503).json({
+    status: ready ? "ready" : "not_ready",
+    database: ready ? "connected" : "disconnected",
+  });
+});
 
 // ==========================================
 // ES MODULE __dirname
@@ -43,9 +77,25 @@ const __dirname = path.dirname(__filename);
 // MIDDLEWARE
 // =========================
 
-app.use(cors());
+const allowedOrigins = (process.env.CORS_ORIGINS || process.env.FRONTEND_URL || "http://localhost:5173")
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/$/, ""))
+  .filter(Boolean);
 
-app.use(express.json());
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin.replace(/\/$/, ""))) {
+      return callback(null, true);
+    }
+    const error = new Error("Origin not allowed by CORS");
+    error.statusCode = 403;
+    return callback(error);
+  },
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+}));
+
+app.use(express.json({ limit: "1mb" }));
 app.use("/api", generalRateLimiter);
 
 app.use("/api/ai-docs", aiDocsRoutes);

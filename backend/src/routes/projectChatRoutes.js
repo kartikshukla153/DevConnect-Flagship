@@ -1,6 +1,7 @@
 import express from "express";
 
 import authMiddleware from "../middleware/authMiddleware.js";
+import { writeRateLimiter } from "../middleware/rateLimiter.js";
 
 import {
   sendProjectMessage,
@@ -15,6 +16,7 @@ const router = express.Router();
 router.post(
   "/:projectId",
   authMiddleware,
+  writeRateLimiter,
   sendProjectMessage
 );
 

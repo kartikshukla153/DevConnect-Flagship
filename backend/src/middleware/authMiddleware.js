@@ -29,11 +29,9 @@ const authMiddleware = async (req, res, next) => {
     }
 
     if (!process.env.JWT_SECRET) {
-      console.error("JWT_SECRET is not configured");
-      return res.status(500).json({
-        success: false,
-        message: "Authentication service unavailable",
-      });
+      const error = new Error("JWT_SECRET is not configured");
+      error.statusCode = 503;
+      return next(error);
     }
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
@@ -57,32 +55,24 @@ const authMiddleware = async (req, res, next) => {
     }
 
     req.user = user;
-
-    next();
+    return next();
   } catch (error) {
-    if (error?.name === "TokenExpiredError") {
-      return res.status(401).json({
-        success: false,
-        message: "Authentication token expired",
-      });
-    }
-
     if (
+      error?.name === "TokenExpiredError" ||
       error?.name === "JsonWebTokenError" ||
       error?.name === "NotBeforeError"
     ) {
       return res.status(401).json({
         success: false,
-        message: "Invalid authentication token",
+        message: error.name === "TokenExpiredError"
+          ? "Authentication token expired"
+          : "Invalid authentication token",
       });
     }
 
-    console.error("Authentication middleware error:", error);
-
-    return res.status(401).json({
-      success: false,
-      message: "Authentication failed",
-    });
+    // Database and infrastructure failures are server errors, not bad
+    // credentials. Let the centralized handler return the correct status.
+    return next(error);
   }
 };
 

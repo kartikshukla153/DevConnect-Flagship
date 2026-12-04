@@ -18,8 +18,13 @@ export const getProjectActivity = async (
 
     res.json(activity);
   } catch (err) {
+    console.error("GET PROJECT ACTIVITY ERROR:", {
+      name: err?.name,
+      code: err?.code,
+    });
     res.status(500).json({
-      message: err.message,
+      success: false,
+      message: "Unable to load project activity right now.",
     });
   }
 };

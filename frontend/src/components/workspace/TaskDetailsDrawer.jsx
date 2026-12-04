@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../../config/api.js";
 import { useEffect, useState } from "react";
 import axios from "axios";
 import TaskComments from "./TaskComments";
@@ -6,7 +7,6 @@ import {
   X,
   CalendarDays,
   User,
-  Flag,
   Pencil,
   Trash2,
   Clock3,
@@ -17,7 +17,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 
-const API = (import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/$/, "");
+const API = API_BASE_URL;
 
 function priorityColor(priority) {
   switch ((priority || "").toLowerCase()) {

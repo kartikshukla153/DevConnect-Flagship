@@ -1,28 +1,29 @@
+import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 
-import Login from "./pages/Login";
-import Register from "./pages/Register";
+const Login = lazy(() => import("./pages/Login"));
+const Register = lazy(() => import("./pages/Register"));
 
-import Dashboard from "./pages/Dashboard";
-import Feed from "./pages/Feed";
-import Messages from "./pages/Messages";
-import Notifications from "./pages/Notifications";
-import Developers from "./pages/Developers";
-import PublicProfile from "./pages/PublicProfile";
-import Profile from "./pages/Profile";
-import CreateProfile from "./pages/CreateProfile";
-import AddExperience from "./pages/AddExperience";
-import AIArchitect from "./pages/AIArchitect";
-import RepositoryPage from "./pages/RepositoryPage";
-import Projects from "./pages/Projects";
-import ProjectDetails from "./pages/ProjectDetails";
-import ProjectWorkspace from "./pages/ProjectWorkspace";
-import CreateProject from "./pages/CreateProject";
-import AIReview from "./pages/AIReview";
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Feed = lazy(() => import("./pages/Feed"));
+const Messages = lazy(() => import("./pages/Messages"));
+const Notifications = lazy(() => import("./pages/Notifications"));
+const Developers = lazy(() => import("./pages/Developers"));
+const PublicProfile = lazy(() => import("./pages/PublicProfile"));
+const Profile = lazy(() => import("./pages/Profile"));
+const CreateProfile = lazy(() => import("./pages/CreateProfile"));
+const AddExperience = lazy(() => import("./pages/AddExperience"));
+const AIArchitect = lazy(() => import("./pages/AIArchitect"));
+const RepositoryPage = lazy(() => import("./pages/RepositoryPage"));
+const Projects = lazy(() => import("./pages/Projects"));
+const ProjectDetails = lazy(() => import("./pages/ProjectDetails"));
+const ProjectWorkspace = lazy(() => import("./pages/ProjectWorkspace"));
+const CreateProject = lazy(() => import("./pages/CreateProject"));
+const AIReview = lazy(() => import("./pages/AIReview"));
 import ProtectedRoute from "./routes/ProtectedRoute";
 import useAuth from "./hooks/useAuth";
 import AppLayout from "./layout/AppLayout";
-import Connections from "./pages/Connections";
+const Connections = lazy(() => import("./pages/Connections"));
 function ProtectedLayout({ children }) {
   return (
     <ProtectedRoute>
@@ -35,6 +36,7 @@ function App() {
   const { isAuthenticated } = useAuth();
 
   return (
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-slate-400">Loading DevConnect…</div>}>
     <Routes>
       <Route
         path="/"
@@ -220,6 +222,7 @@ function App() {
         }
       />
     </Routes>
+    </Suspense>
   );
 }
 

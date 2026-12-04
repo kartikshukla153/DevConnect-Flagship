@@ -70,6 +70,9 @@ const activitySchema = new mongoose.Schema(
   }
 );
 
+// Supports project activity feeds in reverse chronological order.
+activitySchema.index({ project: 1, createdAt: -1, _id: -1 });
+
 const Activity = mongoose.model(
   "Activity",
   activitySchema

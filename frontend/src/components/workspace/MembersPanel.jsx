@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../../config/api.js";
 import { useEffect, useState } from "react";
 import axios from "axios";
 import {
@@ -9,7 +10,7 @@ import {
 import MemberCard from "./MemberCard";
 import InviteMemberModal from "./InviteMemberModal";
 
-const API = "http://localhost:5000/api";
+const API = API_BASE_URL;
 
 function MembersPanel({
   projectId,
@@ -206,14 +207,7 @@ function MembersPanel({
                       {user.name}
 
                     </h4>
-
-                    <p className="text-sm text-gray-500">
-
-                      {user.email}
-
-                    </p>
-
-                  </div>
+</div>
 
                   <div className="flex gap-3">
 
@@ -271,14 +265,7 @@ function MembersPanel({
                       {invite.user.name}
 
                     </h4>
-
-                    <p className="text-sm text-gray-500">
-
-                      {invite.user.email}
-
-                    </p>
-
-                  </div>
+</div>
 
                   <span className="rounded-full bg-yellow-500/20 px-4 py-2 text-sm text-yellow-400">
 
