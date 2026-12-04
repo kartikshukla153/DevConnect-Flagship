@@ -2,7 +2,7 @@ services:
   - type: web
     name: devconnect-api
     runtime: node
-    plan: 0.5c-512mb
+    plan: free
     region: singapore
     rootDir: backend
     buildCommand: npm ci
@@ -35,3 +35,4 @@ services:
         value: "20"
       - key: AI_USER_LIMIT_PER_DAY
         value: "200"
+
