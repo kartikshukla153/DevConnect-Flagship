@@ -44,12 +44,13 @@ function getUser() {
   try { return JSON.parse(localStorage.getItem("user") || "{}"); } catch { return {}; }
 }
 
-export default function FeedPostCard({ post, likePost, commentText, setCommentText, addComment, onDeletePost }) {
+export default function FeedPostCard({ post, likePost, commentText, setCommentText, addComment, onDeletePost, onDeleteComment }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [imageBroken, setImageBroken] = useState(false);
+  const [deletingCommentId, setDeletingCommentId] = useState(null);
   const menuRef = useRef(null);
 
   const currentUser = getUser();
@@ -73,7 +74,30 @@ export default function FeedPostCard({ post, likePost, commentText, setCommentTe
       if (menuRef.current && !menuRef.current.contains(event.target)) setMenuOpen(false);
     };
     document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
+    async function handleDeleteComment(comment) {
+    const commentId = idOf(comment);
+    const commentUserId = idOf(comment?.user || comment?.author);
+
+    if (
+      !commentId ||
+      !currentUserId ||
+      currentUserId !== commentUserId ||
+      !onDeleteComment ||
+      deletingCommentId
+    ) return;
+
+    if (!window.confirm("Delete your comment?")) return;
+
+    try {
+      setDeletingCommentId(commentId);
+      await onDeleteComment(post._id || post.id, commentId);
+    } catch (error) {
+      window.alert(error?.message || "Could not delete comment.");
+    } finally {
+      setDeletingCommentId(null);
+    }
+  }
+  return () => document.removeEventListener("mousedown", handler);
   }, []);
 
   async function copyPost() {
@@ -100,6 +124,29 @@ export default function FeedPostCard({ post, likePost, commentText, setCommentTe
     }
   }
 
+  async function handleDeleteComment(comment) {
+    const commentId = idOf(comment);
+    const commentUserId = idOf(comment?.user || comment?.author);
+
+    if (
+      !commentId ||
+      !currentUserId ||
+      currentUserId !== commentUserId ||
+      !onDeleteComment ||
+      deletingCommentId
+    ) return;
+
+    if (!window.confirm("Delete your comment?")) return;
+
+    try {
+      setDeletingCommentId(commentId);
+      await onDeleteComment(post._id || post.id, commentId);
+    } catch (error) {
+      window.alert(error?.message || "Could not delete comment.");
+    } finally {
+      setDeletingCommentId(null);
+    }
+  }
   return (
     <>
       <article className={`overflow-hidden rounded-[22px] border border-white/[0.075] bg-[#0F172A] shadow-[0_12px_45px_rgba(0,0,0,.12)] transition duration-200 hover:border-white/[0.12] ${deleting ? "opacity-60" : ""}`}>
@@ -160,7 +207,13 @@ export default function FeedPostCard({ post, likePost, commentText, setCommentTe
           <button type="button" onClick={() => document.getElementById(`comment-${post._id || post.id}`)?.focus()} className="flex h-10 items-center justify-center gap-2 rounded-xl border border-white/[0.06] bg-[#0B1220] text-xs font-semibold text-slate-400 transition hover:border-cyan-400/20 hover:text-cyan-300"><MessageCircle size={15} /> Comment</button>
         </div>
 
-        {comments.length ? <div className="space-y-2 px-5 pb-3 sm:px-6">{comments.slice(-5).map((comment) => { const name = comment?.user?.name || "Developer"; return <div key={comment._id || `${comment.createdAt}-${name}`} className="rounded-xl border border-white/[0.055] bg-[#0B1220] px-3.5 py-3"><div className="flex items-center gap-2"><div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-cyan-400/10 text-[10px] font-bold text-cyan-300">{name.charAt(0).toUpperCase()}</div><div className="min-w-0"><div className="flex items-center gap-2"><span className="text-[11px] font-bold text-slate-300">{name}</span><span className="text-[10px] text-slate-700">{relativeTime(comment.createdAt)}</span></div><p className="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-slate-500">{comment.text}</p></div></div></div>; })}</div> : null}
+        {comments.length ? <div className="space-y-2 px-5 pb-3 sm:px-6">{comments.slice(-5).map((comment) => {
+          const name = comment?.user?.name || comment?.author?.name || "Developer";
+          const commentId = idOf(comment);
+          const commentUserId = idOf(comment?.user || comment?.author);
+          const canDelete = Boolean(currentUserId && commentUserId === currentUserId && commentId && onDeleteComment);
+          return <div key={commentId || `${comment.createdAt}-${name}`} className="rounded-xl border border-white/[0.055] bg-[#0B1220] px-3.5 py-3"><div className="flex items-center gap-2"><div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-cyan-400/10 text-[10px] font-bold text-cyan-300">{name.charAt(0).toUpperCase()}</div><div className="min-w-0 flex-1"><div className="flex items-center gap-2"><span className="text-[11px] font-bold text-slate-300">{name}</span><span className="text-[10px] text-slate-700">{relativeTime(comment.createdAt)}</span></div><p className="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-slate-500">{comment.text}</p></div>{canDelete ? <button type="button" onClick={() => handleDeleteComment(comment)} disabled={Boolean(deletingCommentId)} aria-label="Delete your comment" title="Delete comment" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-600 transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-40">{deletingCommentId === commentId ? "…" : <Trash2 size={13} />}</button> : null}</div></div>;
+        })}</div> : null}
 
         <div className="border-t border-white/[0.055] bg-[#0B1220]/35 px-5 py-4 sm:px-6">
           <div className="flex items-center gap-2.5">

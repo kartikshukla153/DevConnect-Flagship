@@ -658,6 +658,29 @@ export default function Feed() {
     }
   }
 
+
+  async function deleteComment(postId, commentId) {
+    await api(
+      `/posts/comment/${postId}/${commentId}`,
+      { method: "DELETE" }
+    );
+
+    setPosts((previous) =>
+      previous.map((post) =>
+        String(post._id || post.id) === String(postId)
+          ? {
+              ...post,
+              comments: (post.comments || []).filter(
+                (comment) =>
+                  String(comment._id || comment.id) !== String(commentId)
+              ),
+            }
+          : post
+      )
+    );
+  }
+
+
   /* =======================================================
      DELETE POST
   ======================================================= */
@@ -835,9 +858,9 @@ export default function Feed() {
                 addComment={
                   addComment
                 }
-                onDeletePost={
-                  deletePost
-                }
+
+                onDeletePost={deletePost}
+                onDeleteComment={deleteComment}
               />
             ))
           ) : (
