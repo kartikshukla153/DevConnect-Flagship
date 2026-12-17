@@ -568,7 +568,9 @@ export default function Feed() {
 
     try {
       await api(
-        `/posts/${postId}/like`,
+        liked
+          ? `/posts/unlike/${postId}`
+          : `/posts/like/${postId}`,
         {
           method: "PUT",
         }
@@ -614,7 +616,7 @@ export default function Feed() {
 
     try {
       const payload = await api(
-        `/posts/${postId}/comments`,
+        `/posts/comment/${postId}`,
         {
           method: "POST",
           body: JSON.stringify({
