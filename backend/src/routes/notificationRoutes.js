@@ -1,6 +1,8 @@
+
 import express from "express";
 
 import authMiddleware from "../middleware/authMiddleware.js";
+import { writeRateLimiter } from "../middleware/rateLimiter.js";
 
 import {
   getMyNotifications,
@@ -35,6 +37,7 @@ router.get(
 router.put(
   "/read/:notificationId",
   authMiddleware,
+  writeRateLimiter,
   markNotificationRead
 );
 
@@ -44,6 +47,7 @@ router.put(
 router.put(
   "/read-all",
   authMiddleware,
+  writeRateLimiter,
   markAllNotificationsRead
 );
 

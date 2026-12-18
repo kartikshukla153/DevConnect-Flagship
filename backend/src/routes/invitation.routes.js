@@ -1,6 +1,8 @@
+
 import express from "express";
 import authMiddleware from "../middleware/authMiddleware.js";
 import permission from "../middleware/permissionMiddleware.js";
+import { writeRateLimiter } from "../middleware/rateLimiter.js";
 
 import {
   sendInvitation,
@@ -16,6 +18,7 @@ const router = express.Router();
 router.post(
   "/",
   authMiddleware,
+  writeRateLimiter,
   permission("owner", "admin"),
   sendInvitation
 );
@@ -29,18 +32,21 @@ router.get(
 router.put(
   "/accept/:id",
   authMiddleware,
+  writeRateLimiter,
   acceptInvitation
 );
 
 router.put(
   "/reject/:id",
   authMiddleware,
+  writeRateLimiter,
   rejectInvitation
 );
 
 router.put(
   "/role",
   authMiddleware,
+  writeRateLimiter,
   permission("owner"),
   updateRole
 );
@@ -48,6 +54,7 @@ router.put(
 router.delete(
   "/member",
   authMiddleware,
+  writeRateLimiter,
   permission("owner"),
   removeMember
 );

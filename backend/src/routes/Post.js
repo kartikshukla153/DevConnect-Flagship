@@ -11,20 +11,13 @@ import {
 } from "../controllers/postController.js";
 
 import authMiddleware from "../middleware/authMiddleware.js";
-import { uploadRateLimiter, writeRateLimiter } from "../middleware/rateLimiter.js";
+import {
+  uploadRateLimiter,
+  writeRateLimiter,
+} from "../middleware/rateLimiter.js";
 import upload, { validateImageUpload } from "../middleware/uploadMiddleware.js";
 
 const router = express.Router();
-
-/*
- * ============================================================
- * CREATE POST
- *
- * multipart/form-data
- * content -> text
- * image   -> optional image
- * ============================================================
- */
 
 const limitPostUploads = (req, res, next) => {
   if (req.is("multipart/form-data")) {
@@ -43,63 +36,40 @@ router.post(
   createPost
 );
 
-/*
- * ============================================================
- * GET POSTS
- * ============================================================
- */
-
-router.get(
-  "/",
-  authMiddleware,
-  getPosts
-);
-
-/*
- * ============================================================
- * LIKE / UNLIKE
- * ============================================================
- */
+router.get("/", authMiddleware, getPosts);
 
 router.put(
   "/like/:id",
   authMiddleware,
+  writeRateLimiter,
   likePost
 );
 
 router.put(
   "/unlike/:id",
   authMiddleware,
+  writeRateLimiter,
   unlikePost
 );
-
-/*
- * ============================================================
- * COMMENTS
- * ============================================================
- */
 
 router.post(
   "/comment/:id",
   authMiddleware,
+  writeRateLimiter,
   addComment
 );
 
 router.delete(
   "/comment/:postId/:commentId",
   authMiddleware,
+  writeRateLimiter,
   deleteComment
 );
-
-/*
- * ============================================================
- * DELETE POST
- * ============================================================
- */
 
 router.delete(
   "/:id",
   authMiddleware,
+  writeRateLimiter,
   deletePost
 );
 

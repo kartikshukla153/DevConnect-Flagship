@@ -1,6 +1,9 @@
+
 import express from "express";
 import authMiddleware from "../middleware/authMiddleware.js";
 import checkProjectRole from "../middleware/projectPermissionMiddleware.js";
+import { writeRateLimiter } from "../middleware/rateLimiter.js";
+
 import {
   connectRepository,
   getRepository,
@@ -15,6 +18,7 @@ const router = express.Router();
 router.post(
   "/:projectId/connect",
   authMiddleware,
+  writeRateLimiter,
   checkProjectRole("owner", "admin"),
   connectRepository
 );
@@ -25,18 +29,21 @@ router.get(
   checkProjectRole("owner", "admin", "member"),
   getRepository
 );
+
 router.get(
   "/:projectId/commits",
   authMiddleware,
   checkProjectRole("owner", "admin", "member"),
   getRepositoryCommits
 );
+
 router.get(
   "/:projectId/contributors",
   authMiddleware,
   checkProjectRole("owner", "admin", "member"),
   getRepositoryContributors
 );
+
 router.get(
   "/:projectId/languages",
   authMiddleware,

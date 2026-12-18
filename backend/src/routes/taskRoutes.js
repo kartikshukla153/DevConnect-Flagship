@@ -1,7 +1,9 @@
+
 import express from "express";
 
 import authMiddleware from "../middleware/authMiddleware.js";
 import checkProjectRole from "../middleware/projectPermissionMiddleware.js";
+import { writeRateLimiter } from "../middleware/rateLimiter.js";
 
 import {
   createTask,
@@ -23,6 +25,7 @@ const router = express.Router();
 router.post(
   "/",
   authMiddleware,
+  writeRateLimiter,
   createTask
 );
 
@@ -47,16 +50,11 @@ router.get(
 
 /**
  * UPDATE TASK
- *
- * Updates core task information:
- * - title
- * - description
- * - priority
- * - deadline
  */
 router.put(
   "/:taskId",
   authMiddleware,
+  writeRateLimiter,
   updateTask
 );
 
@@ -66,6 +64,7 @@ router.put(
 router.post(
   "/submit/:taskId",
   authMiddleware,
+  writeRateLimiter,
   submitTask
 );
 
@@ -75,6 +74,7 @@ router.post(
 router.put(
   "/review/:taskId",
   authMiddleware,
+  writeRateLimiter,
   reviewTaskSubmission
 );
 
@@ -84,6 +84,7 @@ router.put(
 router.put(
   "/assign/:taskId",
   authMiddleware,
+  writeRateLimiter,
   assignTask
 );
 
@@ -93,6 +94,7 @@ router.put(
 router.put(
   "/status/:taskId",
   authMiddleware,
+  writeRateLimiter,
   updateTaskStatus
 );
 
@@ -102,6 +104,7 @@ router.put(
 router.delete(
   "/:taskId",
   authMiddleware,
+  writeRateLimiter,
   deleteTask
 );
 

@@ -15,6 +15,7 @@ import {
 } from "../controllers/messageController.js";
 
 const router = express.Router();
+
 const limitMessageUploads = (req, res, next) => {
   if (req.is("multipart/form-data")) {
     return uploadRateLimiter(req, res, next);
@@ -31,45 +32,37 @@ router.post(
   validateImageUpload,
   sendMessage
 );
-router.get(
-  "/search/:conversationId",
-  authMiddleware,
-  searchMessages
-);
 
-router.get(
-  "/:conversationId",
-  authMiddleware,
-  getMessages
-);
+router.get("/search/:conversationId", authMiddleware, searchMessages);
+router.get("/:conversationId", authMiddleware, getMessages);
 
 router.put(
   "/read/:conversationId",
   authMiddleware,
+  writeRateLimiter,
   markConversationAsRead
 );
 
-router.get(
-  "/unread/count",
-  authMiddleware,
-  getUnreadCount
-);
+router.get("/unread/count", authMiddleware, getUnreadCount);
 
 router.put(
   "/edit/:messageId",
   authMiddleware,
+  writeRateLimiter,
   editMessage
 );
 
 router.delete(
   "/:messageId",
   authMiddleware,
+  writeRateLimiter,
   deleteMessage
 );
 
 router.put(
   "/reaction/:messageId",
   authMiddleware,
+  writeRateLimiter,
   reactToMessage
 );
 

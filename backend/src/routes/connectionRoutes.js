@@ -1,3 +1,4 @@
+
 import express from "express";
 
 import authMiddleware from "../middleware/authMiddleware.js";
@@ -17,9 +18,7 @@ import {
 const router = express.Router();
 
 /**
- * ==========================
  * SEND CONNECTION REQUEST
- * ==========================
  */
 router.post(
   "/request/:userId",
@@ -29,42 +28,37 @@ router.post(
 );
 
 /**
- * ==========================
  * ACCEPT CONNECTION REQUEST
- * ==========================
  */
 router.post(
   "/accept/:userId",
   authMiddleware,
+  writeRateLimiter,
   acceptConnectionRequest
 );
 
 /**
- * ==========================
  * REJECT CONNECTION REQUEST
- * ==========================
  */
 router.post(
   "/reject/:userId",
   authMiddleware,
+  writeRateLimiter,
   rejectConnectionRequest
 );
 
 /**
- * ==========================
  * CANCEL SENT REQUEST
- * ==========================
  */
 router.delete(
   "/cancel/:userId",
   authMiddleware,
+  writeRateLimiter,
   cancelConnectionRequest
 );
 
 /**
- * ==========================
  * GET CONNECTION STATUS
- * ==========================
  */
 router.get(
   "/status/:userId",
@@ -73,9 +67,7 @@ router.get(
 );
 
 /**
- * ==========================
  * GET PENDING REQUESTS
- * ==========================
  */
 router.get(
   "/pending",
@@ -84,9 +76,7 @@ router.get(
 );
 
 /**
- * ==========================
  * GET MY CONNECTIONS
- * ==========================
  */
 router.get(
   "/my-connections",
@@ -95,13 +85,12 @@ router.get(
 );
 
 /**
- * ==========================
  * REMOVE CONNECTION
- * ==========================
  */
 router.delete(
   "/remove/:userId",
   authMiddleware,
+  writeRateLimiter,
   removeConnection
 );
 

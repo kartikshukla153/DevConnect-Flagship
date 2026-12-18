@@ -1,6 +1,8 @@
+
 import express from "express";
 
 import authMiddleware from "../middleware/authMiddleware.js";
+import { writeRateLimiter } from "../middleware/rateLimiter.js";
 
 import {
   createOrGetConversation,
@@ -20,6 +22,7 @@ router.get(
 router.post(
   "/:userId",
   authMiddleware,
+  writeRateLimiter,
   createOrGetConversation
 );
 

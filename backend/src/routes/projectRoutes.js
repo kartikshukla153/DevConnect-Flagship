@@ -1,3 +1,4 @@
+
 import express from "express";
 
 import {
@@ -25,6 +26,7 @@ import {
 
 import authMiddleware from "../middleware/authMiddleware.js";
 import checkProjectRole from "../middleware/projectPermissionMiddleware.js";
+import { writeRateLimiter } from "../middleware/rateLimiter.js";
 
 const router = express.Router();
 
@@ -34,7 +36,7 @@ const router = express.Router();
 |--------------------------------------------------------------------------
 */
 
-router.post("/", authMiddleware, createProject);
+router.post("/", authMiddleware, writeRateLimiter, createProject);
 
 router.get("/", getAllProjects);
 
@@ -53,13 +55,6 @@ router.get(
 /*
 |--------------------------------------------------------------------------
 | Project Workspace Routes
-|--------------------------------------------------------------------------
-|
-| IMPORTANT:
-| These routes MUST appear before /:id.
-| Otherwise Express can interpret "dashboard", "activity", or "members"
-| as a project ID.
-|
 |--------------------------------------------------------------------------
 */
 
@@ -93,6 +88,7 @@ router.get(
 router.put(
   "/member-role/:projectId/:userId",
   authMiddleware,
+  writeRateLimiter,
   checkProjectRole("owner"),
   changeMemberRole
 );
@@ -100,6 +96,7 @@ router.put(
 router.delete(
   "/member/:projectId/:userId",
   authMiddleware,
+  writeRateLimiter,
   checkProjectRole("owner"),
   removeMember
 );
@@ -107,6 +104,7 @@ router.delete(
 router.put(
   "/leave/:projectId",
   authMiddleware,
+  writeRateLimiter,
   checkProjectRole("owner", "admin", "member"),
   leaveProject
 );
@@ -120,12 +118,14 @@ router.put(
 router.put(
   "/join-request/:id",
   authMiddleware,
+  writeRateLimiter,
   requestToJoinProject
 );
 
 router.put(
   "/approve-request/:projectId/:userId",
   authMiddleware,
+  writeRateLimiter,
   checkProjectRole("owner", "admin"),
   approveJoinRequest
 );
@@ -133,6 +133,7 @@ router.put(
 router.put(
   "/reject-request/:projectId/:userId",
   authMiddleware,
+  writeRateLimiter,
   checkProjectRole("owner", "admin"),
   rejectJoinRequest
 );
@@ -140,6 +141,7 @@ router.put(
 router.put(
   "/invite/:projectId/:userId",
   authMiddleware,
+  writeRateLimiter,
   checkProjectRole("owner", "admin"),
   inviteDeveloperToProject
 );
@@ -147,12 +149,14 @@ router.put(
 router.put(
   "/accept-invite/:projectId",
   authMiddleware,
+  writeRateLimiter,
   acceptProjectInvite
 );
 
 router.put(
   "/reject-invite/:projectId",
   authMiddleware,
+  writeRateLimiter,
   rejectProjectInvite
 );
 
@@ -165,6 +169,7 @@ router.put(
 router.post(
   "/:projectId/github/connect",
   authMiddleware,
+  writeRateLimiter,
   connectGitHubRepository
 );
 
@@ -183,6 +188,7 @@ router.get(
 router.put(
   "/:id",
   authMiddleware,
+  writeRateLimiter,
   checkProjectRole("owner"),
   updateProject
 );
@@ -190,6 +196,7 @@ router.put(
 router.delete(
   "/:id",
   authMiddleware,
+  writeRateLimiter,
   checkProjectRole("owner"),
   deleteProject
 );
@@ -197,10 +204,6 @@ router.delete(
 /*
 |--------------------------------------------------------------------------
 | Single Project
-|--------------------------------------------------------------------------
-|
-| Keep this AFTER all named routes above.
-|
 |--------------------------------------------------------------------------
 */
 

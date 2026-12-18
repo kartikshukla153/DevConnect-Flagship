@@ -11,80 +11,37 @@ import {
 } from "../controllers/profileController.js";
 
 import authMiddleware from "../middleware/authMiddleware.js";
+import { writeRateLimiter } from "../middleware/rateLimiter.js";
 
 const router = express.Router();
-
-/*
-|--------------------------------------------------------------------------
-| Create / Update
-|--------------------------------------------------------------------------
-*/
 
 router.post(
   "/",
   authMiddleware,
+  writeRateLimiter,
   createOrUpdateProfile
 );
-
-/*
-|--------------------------------------------------------------------------
-| Experience
-|--------------------------------------------------------------------------
-*/
 
 router.post(
   "/experience",
   authMiddleware,
+  writeRateLimiter,
   addExperience
 );
 
 router.delete(
   "/experience/:expId",
   authMiddleware,
+  writeRateLimiter,
   deleteExperience
 );
 
-/*
-|--------------------------------------------------------------------------
-| Current User
-|--------------------------------------------------------------------------
-*/
+router.get("/me", authMiddleware, getMyProfile);
 
-router.get(
-  "/me",
-  authMiddleware,
-  getMyProfile
-);
+// Keep these BEFORE /:userId.
+router.get("/search/skills", searchProfilesBySkill);
+router.get("/", getAllProfiles);
 
-/*
-|--------------------------------------------------------------------------
-| Developer Discovery
-|--------------------------------------------------------------------------
-|
-| Keep these BEFORE /:userId.
-|
-|--------------------------------------------------------------------------
-*/
-
-router.get(
-  "/search/skills",
-  searchProfilesBySkill
-);
-
-router.get(
-  "/",
-  getAllProfiles
-);
-
-/*
-|--------------------------------------------------------------------------
-| Public Developer Profile
-|--------------------------------------------------------------------------
-*/
-
-router.get(
-  "/:userId",
-  getUserProfile
-);
+router.get("/:userId", getUserProfile);
 
 export default router;
