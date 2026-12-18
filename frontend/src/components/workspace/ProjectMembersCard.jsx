@@ -1,5 +1,5 @@
 import { API_BASE_URL } from "../../config/api.js";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import axios from "axios";
 import {
   Users,
@@ -26,18 +26,14 @@ function ProjectMembersCard({
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    if (project?._id) {
-      loadMembers();
-    }
-  }, [project]);
+  const projectId = project?._id;
 
-  async function loadMembers() {
+  const loadMembers = useCallback(async () => {
     try {
       setLoading(true);
 
     const res = await axios.get(
-  `${API}/members/${project._id}`,
+  `${API}/members/${projectId}`,
   {
     headers: {
       Authorization: `Bearer ${token}`,
@@ -53,12 +49,18 @@ function ProjectMembersCard({
     } finally {
       setLoading(false);
     }
-  }
+  }, [projectId, token]);
+
+  useEffect(() => {
+    if (projectId) {
+      loadMembers();
+    }
+  }, [loadMembers, projectId]);
 
   async function approve(userId) {
     try {
       await axios.put(
-        `${API}/approve-request/${project._id}/${userId}`,
+        `${API}/approve-request/${projectId}/${userId}`,
         {},
         {
           headers: {
@@ -82,7 +84,7 @@ function ProjectMembersCard({
   async function reject(userId) {
     try {
       await axios.put(
-        `${API}/reject-request/${project._id}/${userId}`,
+        `${API}/reject-request/${projectId}/${userId}`,
         {},
         {
           headers: {

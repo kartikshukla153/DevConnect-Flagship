@@ -1,5 +1,5 @@
 import { API_BASE_URL } from "../config/api.js";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
 import {
@@ -341,7 +341,7 @@ function Connections() {
 
   const [connectionToRemove, setConnectionToRemove] = useState(null);
 
-  const fetchConnections = async ({ silent = false } = {}) => {
+  const fetchConnections = useCallback(async ({ silent = false } = {}) => {
     try {
       if (silent) {
         setRefreshing(true);
@@ -377,11 +377,11 @@ function Connections() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [token]);
 
   useEffect(() => {
     fetchConnections();
-  }, []);
+  }, [fetchConnections]);
 
   useEffect(() => {
     if (!notice) return;

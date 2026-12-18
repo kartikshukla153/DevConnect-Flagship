@@ -5,7 +5,7 @@ import {
   useNavigate,
   useParams,
 } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import axios from "axios";
 
 import {
@@ -116,7 +116,7 @@ function Sidebar() {
    * ---------------------------------------------------------
    */
 
-  const fetchUnreadMessages = async () => {
+  const fetchUnreadMessages = useCallback(async () => {
     if (!token) {
       setUnreadMessages(0);
       return;
@@ -150,7 +150,7 @@ function Sidebar() {
           error.message
       );
     }
-  };
+  }, [token]);
 
   /*
    * Initial unread count + refresh when the user
@@ -158,7 +158,7 @@ function Sidebar() {
    */
   useEffect(() => {
     fetchUnreadMessages();
-  }, [token, location.pathname]);
+  }, [fetchUnreadMessages, location.pathname]);
 
   /*
    * Real-time message/read events.
@@ -260,7 +260,7 @@ function Sidebar() {
         handleLocalMessagesRead
       );
     };
-  }, [currentUserId, token]);
+  }, [currentUserId, fetchUnreadMessages]);
 
   const navItemsBeforeWorkspace = [
     {

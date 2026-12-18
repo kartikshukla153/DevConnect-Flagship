@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import {
@@ -34,11 +34,7 @@ const [languages, setLanguages] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    loadRepository();
-  }, [id]);
-
-  async function loadRepository() {
+  const loadRepository = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
@@ -66,7 +62,11 @@ setContributors(contributorList);
     } finally {
       setLoading(false);
     }
-  }
+  }, [id]);
+
+  useEffect(() => {
+    loadRepository();
+  }, [loadRepository]);
 
   async function refreshRepository() {
     try {

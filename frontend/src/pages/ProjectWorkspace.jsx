@@ -230,6 +230,7 @@ function ProjectWorkspace() {
   useEffect(() => {
     if (!user?.id || !token || !id) return;
 
+    const taskEventVersions = taskEventVersionRef.current;
     const socket = connectProjectSocket(token);
 
     if (!socket) return;
@@ -422,7 +423,7 @@ function ProjectWorkspace() {
 
       socket.emit("leave_project", id);
 
-      taskEventVersionRef.current.clear();
+      taskEventVersions.clear();
     };
   }, [id, user?.id, token, loadWorkspace]);
 

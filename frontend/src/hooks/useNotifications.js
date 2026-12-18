@@ -1,5 +1,5 @@
 import { API_BASE_URL } from "../config/api.js";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import axios from "axios";
 import { getSocket } from "../socket/socket";
 
@@ -12,7 +12,7 @@ export default function useNotifications() {
 
   const token = localStorage.getItem("token");
 
-  const fetchNotifications = async () => {
+  const fetchNotifications = useCallback(async () => {
     try {
       const [notificationRes, unreadRes] = await Promise.all([
         axios.get(API, {
@@ -39,7 +39,7 @@ export default function useNotifications() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
 
   useEffect(() => {
     fetchNotifications();
@@ -48,19 +48,21 @@ export default function useNotifications() {
 
     if (!socket) return;
 
-    socket.on("newNotification", (notification) => {
+    const handleNewNotification = (notification) => {
       setNotifications((prev) => [
         notification,
         ...prev,
       ]);
 
       setUnreadCount((prev) => prev + 1);
-    });
+    };
+
+    socket.on("newNotification", handleNewNotification);
 
     return () => {
-      socket.off("newNotification");
+      socket.off("newNotification", handleNewNotification);
     };
-  }, []);
+  }, [fetchNotifications]);
 
   return {
     notifications,

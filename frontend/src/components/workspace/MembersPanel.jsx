@@ -1,5 +1,5 @@
 import { API_BASE_URL } from "../../config/api.js";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import axios from "axios";
 import {
   Users,
@@ -31,7 +31,7 @@ function MembersPanel({
   const [inviteOpen, setInviteOpen] =
     useState(false);
 
-  async function loadMembers() {
+  const loadMembers = useCallback(async () => {
     try {
       setLoading(true);
 
@@ -56,13 +56,13 @@ function MembersPanel({
     } finally {
       setLoading(false);
     }
-  }
+  }, [projectId, token]);
 
   useEffect(() => {
     if (projectId) {
       loadMembers();
     }
-  }, [projectId]);
+  }, [loadMembers, projectId]);
 
   async function approve(userId) {
     try {

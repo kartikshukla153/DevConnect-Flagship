@@ -74,30 +74,7 @@ export default function FeedPostCard({ post, likePost, commentText, setCommentTe
       if (menuRef.current && !menuRef.current.contains(event.target)) setMenuOpen(false);
     };
     document.addEventListener("mousedown", handler);
-    async function handleDeleteComment(comment) {
-    const commentId = idOf(comment);
-    const commentUserId = idOf(comment?.user || comment?.author);
-
-    if (
-      !commentId ||
-      !currentUserId ||
-      currentUserId !== commentUserId ||
-      !onDeleteComment ||
-      deletingCommentId
-    ) return;
-
-    if (!window.confirm("Delete your comment?")) return;
-
-    try {
-      setDeletingCommentId(commentId);
-      await onDeleteComment(post._id || post.id, commentId);
-    } catch (error) {
-      window.alert(error?.message || "Could not delete comment.");
-    } finally {
-      setDeletingCommentId(null);
-    }
-  }
-  return () => document.removeEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
   }, []);
 
   async function copyPost() {

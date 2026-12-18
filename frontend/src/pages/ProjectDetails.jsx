@@ -1,5 +1,5 @@
 import { API_BASE_URL } from "../config/api.js";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -233,17 +233,15 @@ function ProjectDetails() {
 
   const currentUserId = getCurrentUserId();
 
-  const authConfig = useMemo(() => {
-    const token = getToken();
+  const token = getToken();
 
-    return {
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-    };
-  }, []);
+  const authConfig = useMemo(() => ({
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  }), [token]);
 
-  const loadProject = async () => {
+  const loadProject = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
@@ -262,9 +260,9 @@ function ProjectDetails() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [authConfig, id]);
 
-  const loadWorkspace = async () => {
+  const loadWorkspace = useCallback(async () => {
     try {
       setLoadingWorkspace(true);
       setWorkspaceNotice("");
@@ -346,7 +344,7 @@ function ProjectDetails() {
     } finally {
       setLoadingWorkspace(false);
     }
-  };
+  }, [authConfig, id]);
 
   const refreshAll = async () => {
     setRefreshing(true);
@@ -356,11 +354,11 @@ function ProjectDetails() {
 
   useEffect(() => {
     loadProject();
-  }, [id]);
+  }, [loadProject]);
 
   useEffect(() => {
-    if (project) loadWorkspace();
-  }, [project?._id]);
+    if (project?._id) loadWorkspace();
+  }, [project?._id, loadWorkspace]);
 
   const tabs = [
     { id: "overview", label: "Overview", icon: Layers3 },
