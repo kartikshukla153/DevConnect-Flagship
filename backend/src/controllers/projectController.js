@@ -189,20 +189,19 @@ const findProject = async (projectId) => {
   return project;
 };
 
-const getProjectMember = (
-  project,
-  userId
-) => {
+const getProjectMember = (project, userId) => {
   if (!project || !userId) {
     return null;
   }
 
   return (
-    project.members.find(
-      (member) =>
-        member.user?.toString() ===
-        userId.toString()
-    ) || null
+    project.members.find((member) => {
+      const memberUserId = member.user?._id ?? member.user;
+
+      return (
+        memberUserId?.toString() === userId.toString()
+      );
+    }) || null
   );
 };
 
