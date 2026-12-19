@@ -251,7 +251,7 @@ function ProjectDetails() {
         timeout: 12000,
       });
 
-      setProject(response.data);
+      setProject(response.data?.project ?? response.data);
       return true;
     } catch (err) {
       console.error("Project Load Error:", err);
